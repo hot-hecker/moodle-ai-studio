@@ -64,6 +64,8 @@ html, body {
 }
 
 .auth-card {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   max-width: 420px;
   background: var(--surface);
@@ -71,6 +73,161 @@ html, body {
   border-radius: 16px;
   padding: 28px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.auth-card.is-connecting {
+  border-color: rgba(99, 102, 241, 0.55);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58), 0 0 36px rgba(79, 70, 229, 0.18);
+}
+
+.auth-card.is-connected {
+  border-color: rgba(16, 185, 129, 0.65);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58), 0 0 36px rgba(16, 185, 129, 0.22);
+}
+
+.auth-connecting {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 28px;
+  background: rgba(13, 18, 30, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: authFadeIn 0.22s ease both;
+}
+
+.connect-orbit {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+}
+
+.connect-core {
+  position: relative;
+  z-index: 3;
+  width: 50px;
+  height: 50px;
+  font-size: 18px;
+  animation: coreFloat 1.8s ease-in-out infinite;
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.auth-card.is-connected .connect-core {
+  background: linear-gradient(135deg, #10b981, #059669);
+  box-shadow: 0 0 26px rgba(16, 185, 129, 0.45);
+  animation: corePop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.connect-spinner {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(99, 102, 241, 0.18);
+  border-top-color: #818cf8;
+  border-right-color: #38bdf8;
+  animation: orbitSpin 0.95s linear infinite;
+}
+
+.auth-card.is-connected .connect-spinner {
+  border-color: rgba(16, 185, 129, 0.7);
+  animation: none;
+}
+
+.connect-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(99, 102, 241, 0.45);
+  animation: ringPulse 2s ease-out infinite;
+}
+.connect-ring.r2 { animation-delay: 0.9s; }
+.auth-card.is-connected .connect-ring {
+  border-color: rgba(16, 185, 129, 0.55);
+}
+
+.connect-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.01em;
+}
+
+.connect-bar {
+  width: 170px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+  position: relative;
+}
+
+.connect-bar span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 45%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4f46e5, #38bdf8);
+  animation: barSlide 1.25s ease-in-out infinite;
+}
+
+.auth-card.is-connected .connect-bar span {
+  left: 0;
+  width: 100%;
+  background: #10b981;
+  animation: none;
+  transition: width 0.25s ease;
+}
+
+@keyframes authFadeIn {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes orbitSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ringPulse {
+  0% { transform: scale(0.68); opacity: 0.75; }
+  100% { transform: scale(1.22); opacity: 0; }
+}
+
+@keyframes coreFloat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+@keyframes corePop {
+  0% { transform: scale(0.85); }
+  60% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+@keyframes barSlide {
+  0% { left: -45%; }
+  100% { left: 100%; }
+}
+
+.alert.error:not(.hidden) {
+  animation: alertShake 0.28s ease;
+}
+@keyframes alertShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connect-spinner, .connect-ring, .connect-core, .connect-bar span { animation: none; }
 }
 
 .brand-row {

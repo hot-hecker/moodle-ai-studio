@@ -620,9 +620,29 @@ async function handleLogin(e) {
   e.preventDefault();
   el("auth-error").classList.add("hidden");
   const btn = el("login-btn");
-  btn.disabled = true;
-  btn.textContent = "Connecting to Moodle...";
+  const card = document.querySelector(".auth-card");
+  const overlay = el("auth-connecting");
+  const label = el("auth-connect-label");
+  const core = overlay?.querySelector(".connect-core");
 
+  btn.disabled = true;
+  btn.textContent = "Connecting…";
+  if (core) core.textContent = "M+";
+  if (label) label.textContent = "Connecting…";
+  card?.classList.remove("is-connected");
+  card?.classList.add("is-connecting");
+  overlay?.classList.remove("hidden");
+
+  const stages = ["Connecting…", "Authenticating…", "Loading courses…"];
+  let stageIdx = 0;
+  const stageTimer = setInterval(() => {
+    stageIdx = Math.min(stageIdx + 1, stages.length - 1);
+    if (label && !card?.classList.contains("is-connected")) {
+      label.textContent = stages[stageIdx];
+    }
+  }, 1100);
+
+  let succeeded = false;
   try {
     const baseUrl = el("moodle-url").value.trim();
     const payload = state.authMode === "cookie"
@@ -634,12 +654,23 @@ async function handleLogin(e) {
       body: JSON.stringify(payload),
     });
 
+    succeeded = true;
+    clearInterval(stageTimer);
+    card?.classList.add("is-connected");
+    if (core) core.textContent = "✓";
+    if (label) label.textContent = "Connected";
+    await new Promise((r) => setTimeout(r, 420));
+
     enterWorkspace(session);
   } catch (err) {
     showAuthError(err.message);
   } finally {
+    clearInterval(stageTimer);
+    overlay?.classList.add("hidden");
+    card?.classList.remove("is-connecting", "is-connected");
+    if (core) core.textContent = "M+";
     btn.disabled = false;
-    btn.textContent = "Connect to Moodle";
+    btn.textContent = "Sign In";
   }
 }
 
