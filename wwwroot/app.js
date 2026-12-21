@@ -67,6 +67,8 @@ const state = {
   draftSaveTimer: null,
   geminiInFlight: false,
   geminiFixCache: new Map(),
+  quizCache: {},
+  quizGeminiCache: JSON.parse(localStorage.getItem("moodle_quiz_gemini_cache") || "{}"),
   keyVault: loadInitialKeyVault(),
   activeKeyId: localStorage.getItem("moodle_active_key_id") || "",
   autoRotateKeys: localStorage.getItem("moodle_auto_rotate_keys") !== "false",
@@ -575,7 +577,16 @@ function init() {
   el("export-task-docx-btn").addEventListener("click", () => closeExportAndRun("current", el("export-task-docx-btn")));
   el("export-unit-docx-btn").addEventListener("click", () => closeExportAndRun("unit", el("export-unit-docx-btn")));
   el("export-ticked-docx-btn").addEventListener("click", () => closeExportAndRun("ticked", el("export-ticked-docx-btn")));
+  el("export-quizzes-docx-btn").addEventListener("click", () => closeExportAndRun("quizzes", el("export-quizzes-docx-btn")));
   el("export-all-docx-btn").addEventListener("click", () => closeExportAndRun("all", el("export-all-docx-btn")));
+
+  el("quiz-refresh-btn").addEventListener("click", () => {
+    if (state.selectedTask?.modType === "quiz") loadSelectedQuiz(state.selectedTask.cmid, false);
+  });
+  el("quiz-start-btn").addEventListener("click", () => {
+    if (state.selectedTask?.modType === "quiz") loadSelectedQuiz(state.selectedTask.cmid, true);
+  });
+  el("quiz-ask-all-btn").addEventListener("click", askGeminiAllQuizQuestions);
 
   document.querySelectorAll("[data-out-tab]").forEach((btn) => {
     btn.addEventListener("click", () => switchOutputTab(btn.dataset.outTab));
@@ -804,15 +815,18 @@ function getAllCourseTasks() {
   const detail = state.courseDetail;
   if (!detail) return [];
   const allActivities = (detail.sections || []).flatMap((sec) => sec.activities || []);
-  const allVpls = allActivities.filter((act) => act.modType === "vpl");
-  return allVpls.length > 0 ? allVpls : allActivities.filter((act) => act.modType !== "forum" && act.modType !== "label" && act.modType !== "subsection");
+  const codingAndQuizzes = allActivities.filter((act) => act.modType === "vpl" || act.modType === "quiz");
+  return codingAndQuizzes.length > 0
+    ? codingAndQuizzes
+    : allActivities.filter((act) => act.modType !== "forum" && act.modType !== "label" && act.modType !== "subsection");
 }
 
 function getFilteredCourseTasks() {
   return getAllCourseTasks().filter((act) => {
     const isTaskLabel = /^TASK\s+\d+/i.test(act.taskGroup || "");
-    if (state.filter === "tasks" && !isTaskLabel) return false;
-    if (state.filter === "extra" && isTaskLabel) return false;
+    if (state.filter === "quizzes" && act.modType !== "quiz") return false;
+    if (state.filter === "tasks" && (act.modType === "quiz" || !isTaskLabel)) return false;
+    if (state.filter === "extra" && (act.modType === "quiz" || isTaskLabel)) return false;
     if (state.filter === "done" && !isTaskTenOnTen(act) && !state.bookmarkMap[act.cmid]) return false;
     if (state.search) {
       const hay = `${act.name} ${act.taskGroup} ${act.sectionTitle} ${act.descriptionText}`.toLowerCase();
@@ -956,6 +970,7 @@ function renderTaskTree() {
           <div class="task-item-sub">${escapeHtml(previewLine)}</div>
         </div>
         <div class="task-badges">
+          ${item.modType === "quiz" ? '<span class="pill quiz" style="font-size:10px;padding:1px 6px">QUIZ</span>' : ""}
           ${gradeText ? `<span class="task-grade${isPartialGrade ? " partial" : ""}">${escapeHtml(gradeText)}</span>` : ""}
           ${(verifiedFull || bookmarked) ? '<span class="done-dot">✓</span>' : ""}
         </div>
@@ -1006,17 +1021,31 @@ function selectTask(task, fetchDetails = true) {
   el("toggle-verbose-btn").classList.remove("active-verbose");
   el("toggle-verbose-btn").textContent = "🔍 Raw Log ▾";
 
-  el("prob-group").textContent = task.taskGroup || "PROGRAM";
+  const isQuiz = task.modType === "quiz";
+  el("prob-group").textContent = isQuiz ? "QUIZ" : (task.taskGroup || "PROGRAM");
   el("prob-section").textContent = task.sectionTitle || "Course";
   el("prob-title").textContent = task.name;
-  el("prob-desc").textContent = task.descriptionText || "Loading question details...";
+  el("prob-desc").textContent = task.descriptionText || (isQuiz ? "Loading quiz details..." : "Loading question details...");
   el("open-legacy-link").href = task.url || "#";
+
+  setWorkspaceMode(isQuiz ? "quiz" : "vpl");
 
   if (task.dueDate) {
     el("prob-due").textContent = `Due: ${task.dueDate}`;
     el("prob-due").classList.remove("hidden");
   } else {
     el("prob-due").classList.add("hidden");
+  }
+
+  if (isQuiz) {
+    updateSelectedGradeUi(task.cmid);
+    renderTaskTree();
+    if (fetchDetails && task.cmid && state.sessionId && state.sessionId !== "sample-preview") {
+      loadSelectedQuiz(task.cmid, false).catch(() => {});
+    } else {
+      renderQuizWorkspace(state.quizCache[task.cmid] || null);
+    }
+    return;
   }
 
   const vplName = state.vplFileMap[task.cmid];
@@ -1777,9 +1806,9 @@ async function handleMaxMary() {
 
   if (state.hailRunning) return;
 
-  const allTasks = getAllCourseTasks();
+  const allTasks = getAllCourseTasks().filter((t) => t.modType !== "quiz");
   if (allTasks.length === 0) {
-    alert("Load a course with VPL tasks first.");
+    alert("Load a course with VPL coding tasks first.");
     return;
   }
 
@@ -1813,10 +1842,10 @@ async function handleMaxMary() {
 
     let queue;
     if (scope === "ticked") {
-      const allTicked = allTasks.filter((t) => !!state.tickedMap[t.cmid]);
+      const allTicked = allTasks.filter((t) => !!state.tickedMap[t.cmid] && t.modType !== "quiz");
       queue = allTicked.length > 1 ? allTicked.filter((t) => !isTaskTenOnTen(t)) : allTicked;
     } else if (scope === "section") {
-      queue = allTasks.filter((t) => t.sectionTitle === refSection && !isTaskTenOnTen(t));
+      queue = allTasks.filter((t) => t.modType !== "quiz" && t.sectionTitle === refSection && !isTaskTenOnTen(t));
     } else if (scope === "overkill") {
       queue = allTasks.filter((t) => !isTaskTenOnTen(t));
     } else {
@@ -1928,6 +1957,12 @@ async function exportDocx(mode, triggerBtn) {
       alert("Tick one or more task/unit boxes on the left first (via ⚡ Max Mary).");
       return;
     }
+  } else if (mode === "quizzes") {
+    targets = allTasks.filter((t) => t.modType === "quiz");
+    if (targets.length === 0) {
+      alert("No quizzes found in this course.");
+      return;
+    }
   } else {
     targets = allTasks;
   }
@@ -1946,18 +1981,41 @@ async function exportDocx(mode, triggerBtn) {
     const payload = {
       courseTitle: state.courseDetail?.courseTitle || "Moodle AI Studio Export",
       fetchMissingFromMoodle: state.sessionId && state.sessionId !== "sample-preview",
-      items: targets.map((t) => ({
-        cmid: t.cmid,
-        title: t.name,
-        taskGroup: t.taskGroup || null,
-        sectionTitle: t.sectionTitle || null,
-        descriptionText: t.descriptionText || null,
-        code: state.selectedTask?.cmid === t.cmid
-          ? el("code-editor").value
-          : (state.draftMap[t.cmid] ?? null),
-        fileName: state.vplFileMap[t.cmid] || null,
-        gradeText: state.gradeMap[t.cmid] || null,
-      })),
+      items: targets.map((t) => {
+        const isQuiz = t.modType === "quiz";
+        const cachedQuiz = isQuiz ? state.quizCache[t.cmid] : null;
+        const quizQuestions = isQuiz && cachedQuiz?.questions?.length
+          ? cachedQuiz.questions.map((q) => {
+              const g = state.quizGeminiCache[`${t.cmid}:${q.slot || q.number}`];
+              return {
+                number: q.number,
+                questionText: q.questionText,
+                options: (q.options || []).map((o) => `${o.label}) ${o.text}`),
+                userAnswer: q.userAnswer || null,
+                correctAnswer: q.correctAnswer || null,
+                geminiAnswer: g?.bestAnswer || null,
+                geminiExplanation: g?.explanation || null,
+              };
+            })
+          : null;
+
+        return {
+          cmid: t.cmid,
+          title: t.name,
+          taskGroup: t.taskGroup || null,
+          sectionTitle: t.sectionTitle || null,
+          descriptionText: t.descriptionText || cachedQuiz?.introText || null,
+          code: !isQuiz
+            ? (state.selectedTask?.cmid === t.cmid
+              ? el("code-editor").value
+              : (state.draftMap[t.cmid] ?? null))
+            : null,
+          fileName: !isQuiz ? (state.vplFileMap[t.cmid] || null) : null,
+          gradeText: state.gradeMap[t.cmid] || cachedQuiz?.gradeText || null,
+          modType: t.modType || "vpl",
+          quizQuestions,
+        };
+      }),
     };
 
     const headers = { "Content-Type": "application/json" };
@@ -2044,6 +2102,239 @@ function escapeHtml(str) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function setWorkspaceMode(mode) {
+  const isQuiz = mode === "quiz";
+  el("quiz-workspace")?.classList.toggle("hidden", !isQuiz);
+  document.querySelector(".editor-toolbar")?.classList.toggle("hidden", isQuiz);
+  document.querySelector(".editor-grid")?.classList.toggle("hidden", isQuiz);
+  document.querySelector(".results-card")?.classList.toggle("hidden", isQuiz);
+  el("load-vpl-btn")?.classList.toggle("hidden", isQuiz);
+  el("save-vpl-btn")?.classList.toggle("hidden", isQuiz);
+}
+
+async function loadSelectedQuiz(cmid, startAttempt = false) {
+  const statusEl = el("quiz-status-text");
+  const listEl = el("quiz-questions-list");
+  if (statusEl) statusEl.textContent = startAttempt ? "Starting quiz attempt on Moodle..." : "Loading quiz from Moodle...";
+  if (listEl) listEl.innerHTML = `<div class="muted" style="padding:12px">Loading quiz questions...</div>`;
+
+  try {
+    const endpoint = startAttempt
+      ? `/api/quiz/${encodeURIComponent(cmid)}/start`
+      : `/api/quiz/${encodeURIComponent(cmid)}`;
+    const quiz = await apiFetch(endpoint, { method: startAttempt ? "POST" : "GET" });
+    state.quizCache[cmid] = quiz;
+    if (quiz.introText && state.selectedTask?.cmid === cmid) {
+      state.selectedTask.descriptionText = quiz.introText;
+      el("prob-desc").textContent = quiz.introText;
+    } else if (state.selectedTask?.cmid === cmid && !state.selectedTask.descriptionText) {
+      el("prob-desc").textContent = quiz.statusMessage || "Quiz loaded.";
+    }
+    if (quiz.gradeText) {
+      state.gradeMap[cmid] = quiz.gradeText;
+      localStorage.setItem("moodle_grade_map", JSON.stringify(state.gradeMap));
+      updateSelectedGradeUi(cmid);
+    }
+    if (state.selectedTask?.cmid === cmid) {
+      renderQuizWorkspace(quiz);
+    }
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+    if (listEl) listEl.innerHTML = `<div class="muted" style="padding:12px">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function renderQuizWorkspace(quiz) {
+  const statusEl = el("quiz-status-text");
+  const modePill = el("quiz-mode-pill");
+  const startBtn = el("quiz-start-btn");
+  const askAllBtn = el("quiz-ask-all-btn");
+  const listEl = el("quiz-questions-list");
+  if (!listEl) return;
+
+  if (!quiz) {
+    if (modePill) modePill.textContent = "QUIZ";
+    if (statusEl) statusEl.textContent = "Sign in to Moodle to load live quiz questions.";
+    if (startBtn) startBtn.classList.add("hidden");
+    if (askAllBtn) askAllBtn.disabled = true;
+    listEl.innerHTML = "";
+    return;
+  }
+
+  if (modePill) modePill.textContent = (quiz.attemptMode || "quiz").toUpperCase();
+  if (statusEl) statusEl.textContent = quiz.statusMessage || "";
+  if (startBtn) startBtn.classList.toggle("hidden", !quiz.canStartAttempt || quiz.questions?.length > 0);
+  if (askAllBtn) askAllBtn.disabled = !(quiz.questions?.length > 0);
+
+  listEl.innerHTML = "";
+  const questions = quiz.questions || [];
+  if (questions.length === 0) {
+    listEl.innerHTML = `<div class="muted" style="padding:12px">${escapeHtml(quiz.statusMessage || "No questions found.")}</div>`;
+    return;
+  }
+
+  questions.forEach((q) => {
+    const cacheKey = `${quiz.cmid}:${q.slot || q.number}`;
+    const card = document.createElement("div");
+    card.className = "quiz-q-card";
+
+    const head = document.createElement("div");
+    head.className = "quiz-q-head";
+    head.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="pill accent">Q${escapeHtml(q.number)}</span>
+        <span class="pill subtle">${escapeHtml(q.questionType || "question")}</span>
+        ${q.stateText ? `<span class="muted" style="font-size:12px">${escapeHtml(q.stateText)}</span>` : ""}
+      </div>
+    `;
+
+    const askBtn = document.createElement("button");
+    askBtn.type = "button";
+    askBtn.className = "btn ai small";
+    askBtn.textContent = "✨ Ask Gemini";
+    head.appendChild(askBtn);
+
+    const qTextEl = document.createElement("pre");
+    qTextEl.className = "quiz-q-text";
+    qTextEl.textContent = q.questionText || "(No question text)";
+
+    const optsWrap = document.createElement("div");
+    optsWrap.className = "quiz-options-list";
+    (q.options || []).forEach((opt) => {
+      const row = document.createElement("div");
+      row.className = "quiz-opt-row" + (opt.isSelected ? " selected" : "");
+      row.textContent = `${opt.label}) ${opt.Text ?? opt.text ?? ""}`;
+      optsWrap.appendChild(row);
+    });
+
+    const metaLines = [];
+    if (q.userAnswer) metaLines.push(`Your Answer: ${q.userAnswer}`);
+    if (q.correctAnswer) metaLines.push(`Correct Answer: ${q.correctAnswer}`);
+    if (q.feedbackText) metaLines.push(`Feedback: ${q.feedbackText}`);
+    const metaDiv = document.createElement("div");
+    metaDiv.className = "muted";
+    metaDiv.style.fontSize = "12px";
+    metaDiv.textContent = metaLines.join("  |  ");
+
+    const geminiBox = document.createElement("div");
+    geminiBox.className = "quiz-gemini-box";
+    const renderGeminiBox = (gRes) => {
+      if (!gRes) {
+        geminiBox.classList.add("hidden");
+        geminiBox.innerHTML = "";
+        return;
+      }
+      geminiBox.classList.remove("hidden");
+      geminiBox.innerHTML = `
+        <div class="quiz-gemini-ans">✨ Gemini Answer (${escapeHtml(gRes.modelUsed || "")}): ${escapeHtml(gRes.bestAnswer || "")}</div>
+        ${gRes.explanation ? `<div>${escapeHtml(gRes.explanation)}</div>` : ""}
+      `;
+    };
+    renderGeminiBox(state.quizGeminiCache[cacheKey]);
+
+    askBtn.addEventListener("click", async () => {
+      await askGeminiForQuizQuestion(quiz, q, askBtn, renderGeminiBox);
+    });
+
+    card.appendChild(head);
+    card.appendChild(qTextEl);
+    if (q.options?.length) card.appendChild(optsWrap);
+    if (metaLines.length) card.appendChild(metaDiv);
+    card.appendChild(geminiBox);
+    listEl.appendChild(card);
+  });
+}
+
+async function askGeminiForQuizQuestion(quiz, q, btn, onDone) {
+  if (!ensureGeminiKeyOrPrompt()) return;
+  const cacheKey = `${quiz.cmid}:${q.slot || q.number}`;
+  const oldText = btn ? btn.textContent : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Thinking...";
+  }
+
+  try {
+    const payload = {
+      quizTitle: state.selectedTask?.name || quiz.title || "Moodle Quiz",
+      questionNumber: String(q.number || "1"),
+      questionText: q.questionText || "",
+      options: (q.options || []).map((o) => `${o.label}) ${o.Text ?? o.text ?? ""}`),
+      questionType: q.questionType || null,
+      model: el("gemini-model")?.value || "gemini-3.5-flash",
+      userInstruction: el("gemini-instruction")?.value?.trim() || "",
+    };
+
+    const res = await requestGeminiWithKeyRotation("/api/gemini/quiz", payload);
+    state.quizGeminiCache[cacheKey] = res;
+    localStorage.setItem("moodle_quiz_gemini_cache", JSON.stringify(state.quizGeminiCache));
+    if (onDone) onDone(res);
+  } catch (err) {
+    alert(`Gemini Quiz Error (Q${q.number}): ${err.message}`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = oldText || "✨ Ask Gemini";
+    }
+  }
+}
+
+async function askGeminiAllQuizQuestions() {
+  const task = state.selectedTask;
+  const quiz = task ? state.quizCache[task.cmid] : null;
+  if (!quiz || !quiz.questions?.length) return;
+  if (!ensureGeminiKeyOrPrompt()) return;
+
+  const btn = el("quiz-ask-all-btn");
+  const old = btn.textContent;
+  btn.disabled = true;
+  let idx = 0;
+  try {
+    for (const q of quiz.questions) {
+      idx++;
+      btn.textContent = `Solving ${idx}/${quiz.questions.length}...`;
+      const cacheKey = `${quiz.cmid}:${q.slot || q.number}`;
+      if (state.quizGeminiCache[cacheKey]) continue;
+      await askGeminiForQuizQuestion(quiz, q, null, null);
+    }
+    renderQuizWorkspace(quiz);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
+async function requestGeminiWithKeyRotation(endpoint, bodyObj) {
+  const attemptedKeyIds = new Set();
+  while (true) {
+    const active = getActiveKeyObj();
+    if (!active) throw new Error("Add a Gemini API key in 🔑 Keys first.");
+    attemptedKeyIds.add(active.id);
+    try {
+      const data = await apiFetch(endpoint, {
+        method: "POST",
+        headers: { "X-Gemini-Key": active.key },
+        body: JSON.stringify(bodyObj),
+      });
+      recordApiCall(true, data.apiCallsMade || 1);
+      return data;
+    } catch (err) {
+      const isQuota = /429|quota|rate limit/i.test(err.message || "");
+      if (isQuota && state.autoRotateKeys && state.keyVault.length > attemptedKeyIds.size) {
+        const nextKey = state.keyVault.find((k) => !attemptedKeyIds.has(k.id));
+        if (nextKey) {
+          state.activeKeyId = nextKey.id;
+          localStorage.setItem("moodle_active_key_id", nextKey.id);
+          renderKeySelectUi();
+          continue;
+        }
+      }
+      recordApiCall(false, 1);
+      throw err;
+    }
+  }
 }
 
 init();

@@ -215,6 +215,45 @@ app.MapPost("/api/run", async (
     return Results.Ok(runRes);
 });
 
+app.MapGet("/api/quiz/{cmid}", async (
+    string cmid,
+    HttpRequest httpReq,
+    MoodleSessionStore store,
+    MoodleClientService moodle,
+    CancellationToken ct) =>
+{
+    var session = store.Get(httpReq.Headers["X-Session-Id"].FirstOrDefault());
+    if (session is null) return Results.Unauthorized();
+    var details = await moodle.GetQuizDetailsAsync(session, cmid, startAttempt: false, ct);
+    return Results.Ok(details);
+});
+
+app.MapPost("/api/quiz/{cmid}/start", async (
+    string cmid,
+    HttpRequest httpReq,
+    MoodleSessionStore store,
+    MoodleClientService moodle,
+    CancellationToken ct) =>
+{
+    var session = store.Get(httpReq.Headers["X-Session-Id"].FirstOrDefault());
+    if (session is null) return Results.Unauthorized();
+    var details = await moodle.GetQuizDetailsAsync(session, cmid, startAttempt: true, ct);
+    return Results.Ok(details);
+});
+
+app.MapPost("/api/gemini/quiz", async (
+    GeminiQuizRequest req,
+    HttpRequest httpReq,
+    GeminiService gemini,
+    CancellationToken ct) =>
+{
+    var apiKey = httpReq.Headers["X-Gemini-Key"].FirstOrDefault() ?? "";
+    var result = await gemini.SolveQuizQuestionAsync(apiKey, req, ct);
+    return result.Ok
+        ? Results.Ok(result.Data)
+        : Results.BadRequest(new { error = result.Error });
+});
+
 app.MapPost("/api/gemini/fix", async (
     GeminiFixRequest req,
     HttpRequest httpReq,
@@ -250,6 +289,38 @@ app.MapPost("/api/export/docx", async (
         using var gate = new SemaphoreSlim(4);
         var tasks = resolved.Select(async (item, idx) =>
         {
+            if (item.ModType == "quiz")
+            {
+                if (item.QuizQuestions is { Count: > 0 } && !string.IsNullOrWhiteSpace(item.DescriptionText))
+                    return;
+
+                await gate.WaitAsync(ct);
+                try
+                {
+                    var quiz = await moodle.GetQuizDetailsAsync(session, item.Cmid, startAttempt: false, ct);
+                    var mappedQs = item.QuizQuestions is { Count: > 0 }
+                        ? item.QuizQuestions
+                        : quiz.Questions.Select(q => new QuizExportQuestionDto(
+                            q.Number,
+                            q.QuestionText,
+                            q.Options.Select(o => $"{o.Label}) {o.Text}").ToList(),
+                            q.UserAnswer,
+                            q.CorrectAnswer,
+                            null,
+                            null)).ToList();
+
+                    resolved[idx] = item with
+                    {
+                        DescriptionText = !string.IsNullOrWhiteSpace(item.DescriptionText) ? item.DescriptionText : quiz.IntroText,
+                        GradeText = !string.IsNullOrWhiteSpace(item.GradeText) ? item.GradeText : quiz.GradeText,
+                        QuizQuestions = mappedQs
+                    };
+                }
+                catch { }
+                finally { gate.Release(); }
+                return;
+            }
+
             if (!string.IsNullOrWhiteSpace(item.Code) && !string.IsNullOrWhiteSpace(item.DescriptionText))
                 return;
 

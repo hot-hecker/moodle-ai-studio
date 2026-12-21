@@ -40,9 +40,6 @@ public sealed class GeminiService
         };
 
         var activeModel = string.IsNullOrWhiteSpace(req.Model) ? DefaultModel : req.Model.Trim();
-        var fallbackQueue = new Queue<string>(
-            new[] { "gemini-2.5-flash", "gemini-2.0-flash" }
-                .Where(m => !m.Equals(activeModel, StringComparison.OrdinalIgnoreCase)));
 
         var promptBuilder = new StringBuilder();
         promptBuilder.AppendLine($"You are an expert {langLabel} programming tutor and debugger.");
@@ -131,6 +128,102 @@ public sealed class GeminiService
             };
         }
 
+        var exec = await ExecuteGeminiPromptAsync(apiKey, activeModel, requestBody, ct);
+        if (!exec.Ok || exec.RawText is null)
+        {
+            return (false, exec.Error, null);
+        }
+
+        if (req.IncludeExplanation)
+        {
+            var (code, explanation) = ParseJsonOrFallback(exec.RawText);
+            var cleanCode = StripCodeFences(code);
+            if (string.IsNullOrWhiteSpace(cleanCode))
+            {
+                return (false, "Gemini response did not include runnable code.", null);
+            }
+            return (true, null, new GeminiFixResponse(cleanCode, explanation, exec.ModelUsed, exec.CallsMade));
+        }
+
+        var directCode = StripCodeFences(exec.RawText);
+        if (string.IsNullOrWhiteSpace(directCode))
+        {
+            return (false, "Gemini response contained no source code.", null);
+        }
+        return (true, null, new GeminiFixResponse(directCode, null, exec.ModelUsed, exec.CallsMade));
+    }
+
+    public async Task<(bool Ok, string? Error, GeminiQuizResponse? Data)> SolveQuizQuestionAsync(
+        string apiKey, GeminiQuizRequest req, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            return (false, "Paste your Gemini API key first.", null);
+        }
+        if (string.IsNullOrWhiteSpace(req.QuestionText))
+        {
+            return (false, "Quiz question text is empty.", null);
+        }
+
+        var activeModel = string.IsNullOrWhiteSpace(req.Model) ? DefaultModel : req.Model.Trim();
+        var sb = new StringBuilder();
+        sb.AppendLine("You are an expert computer science and C/Python programming tutor helping a student solve a Moodle quiz question.");
+        if (!string.IsNullOrWhiteSpace(req.QuizTitle))
+        {
+            sb.AppendLine($"Quiz: {req.QuizTitle}");
+        }
+        sb.AppendLine($"Question {req.QuestionNumber}:");
+        sb.AppendLine(req.QuestionText);
+        sb.AppendLine();
+
+        if (req.Options is { Count: > 0 })
+        {
+            sb.AppendLine("Options:");
+            foreach (var opt in req.Options)
+            {
+                sb.AppendLine($"- {opt}");
+            }
+            sb.AppendLine();
+        }
+
+        if (!string.IsNullOrWhiteSpace(req.UserInstruction))
+        {
+            sb.AppendLine($"Extra instruction: {req.UserInstruction}");
+            sb.AppendLine();
+        }
+
+        sb.AppendLine("""Return STRICT JSON matching: {"bestAnswer": "<the exact best option letter/text or short answer>", "explanation": "<clear, concise 2-4 line explanation of why it is right>"}.""");
+
+        var requestBody = new
+        {
+            contents = new[]
+            {
+                new { role = "user", parts = new[] { new { text = sb.ToString() } } }
+            },
+            generationConfig = new
+            {
+                temperature = 0.15,
+                responseMimeType = "application/json"
+            }
+        };
+
+        var exec = await ExecuteGeminiPromptAsync(apiKey, activeModel, requestBody, ct);
+        if (!exec.Ok || exec.RawText is null)
+        {
+            return (false, exec.Error, null);
+        }
+
+        var (bestAnswer, explanation) = ParseQuizJsonOrFallback(exec.RawText);
+        return (true, null, new GeminiQuizResponse(bestAnswer, explanation, exec.ModelUsed, exec.CallsMade));
+    }
+
+    private async Task<(bool Ok, string? Error, string? RawText, string ModelUsed, int CallsMade)> ExecuteGeminiPromptAsync(
+        string apiKey, string activeModel, object requestBody, CancellationToken ct)
+    {
+        var fallbackQueue = new Queue<string>(
+            new[] { "gemini-2.5-flash", "gemini-2.0-flash" }
+                .Where(m => !m.Equals(activeModel, StringComparison.OrdinalIgnoreCase)));
+
         int callsMade = 0;
         const int maxHttpAttempts = 4;
 
@@ -182,36 +275,20 @@ public sealed class GeminiService
                         429 => $"Gemini quota / rate limit reached (429): {rawErr ?? "wait a few seconds and retry."}",
                         _ => rawErr ?? $"Gemini API HTTP {statusCode}"
                     };
-                    return (false, friendly, null);
+                    return (false, friendly, null, activeModel, callsMade);
                 }
 
                 var (rawText, blockReason) = ExtractCandidateResult(body);
                 if (!string.IsNullOrWhiteSpace(blockReason) && string.IsNullOrWhiteSpace(rawText))
                 {
-                    return (false, $"Gemini blocked or halted output ({blockReason}).", null);
+                    return (false, $"Gemini blocked or halted output ({blockReason}).", null, activeModel, callsMade);
                 }
                 if (string.IsNullOrWhiteSpace(rawText))
                 {
-                    return (false, "Gemini returned an empty response.", null);
+                    return (false, "Gemini returned an empty response.", null, activeModel, callsMade);
                 }
 
-                if (req.IncludeExplanation)
-                {
-                    var (code, explanation) = ParseJsonOrFallback(rawText);
-                    var cleanCode = StripCodeFences(code);
-                    if (string.IsNullOrWhiteSpace(cleanCode))
-                    {
-                        return (false, "Gemini response did not include runnable code.", null);
-                    }
-                    return (true, null, new GeminiFixResponse(cleanCode, explanation, activeModel, callsMade));
-                }
-
-                var directCode = StripCodeFences(rawText);
-                if (string.IsNullOrWhiteSpace(directCode))
-                {
-                    return (false, "Gemini response contained no source code.", null);
-                }
-                return (true, null, new GeminiFixResponse(directCode, null, activeModel, callsMade));
+                return (true, null, rawText, activeModel, callsMade);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -226,16 +303,34 @@ public sealed class GeminiService
                 await Task.Delay(1200 * attempt, ct);
                 if (attempt == maxHttpAttempts)
                 {
-                    return (false, $"Gemini network error: {ex.Message}", null);
+                    return (false, $"Gemini network error: {ex.Message}", null, activeModel, callsMade);
                 }
             }
             catch (Exception ex)
             {
-                return (false, $"Gemini request failed: {ex.Message}", null);
+                return (false, $"Gemini request failed: {ex.Message}", null, activeModel, callsMade);
             }
         }
 
-        return (false, "Gemini request timed out after retries.", null);
+        return (false, "Gemini request timed out after retries.", null, activeModel, callsMade);
+    }
+
+    private static (string BestAnswer, string Explanation) ParseQuizJsonOrFallback(string rawText)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(rawText);
+            var root = doc.RootElement;
+            var best = root.TryGetProperty("bestAnswer", out var bEl) ? bEl.GetString() : null;
+            var exp = root.TryGetProperty("explanation", out var eEl) ? eEl.GetString() : null;
+            if (!string.IsNullOrWhiteSpace(best) || !string.IsNullOrWhiteSpace(exp))
+            {
+                return (best?.Trim() ?? "", exp?.Trim() ?? "");
+            }
+        }
+        catch { }
+
+        return (rawText.Trim(), "");
     }
 
     private static string? TryExtractGeminiError(string body)

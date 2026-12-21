@@ -129,6 +129,65 @@ public sealed record TaskGradeDto(
     bool IsDone
 );
 
+public sealed record QuizOptionDto(
+    string Label,
+    string Text,
+    bool IsSelected,
+    bool? IsCorrect = null
+);
+
+public sealed record QuizQuestionDto(
+    string Number,
+    string Slot,
+    string QuestionType,
+    string QuestionText,
+    List<QuizOptionDto> Options,
+    string? UserAnswer = null,
+    string? CorrectAnswer = null,
+    string? StateText = null,
+    string? FeedbackText = null
+);
+
+public sealed record QuizDetailsResponse(
+    string Cmid,
+    string Title,
+    string? IntroText,
+    string AttemptMode,
+    string? AttemptId,
+    bool CanStartAttempt,
+    string? GradeText,
+    string? StatusMessage,
+    List<QuizQuestionDto> Questions,
+    string? RawResponse = null
+);
+
+public sealed record GeminiQuizRequest(
+    string? QuizTitle,
+    string QuestionNumber,
+    string QuestionText,
+    List<string> Options,
+    string? QuestionType,
+    string? Model,
+    string? UserInstruction
+);
+
+public sealed record GeminiQuizResponse(
+    string BestAnswer,
+    string Explanation,
+    string ModelUsed,
+    int ApiCallsMade = 1
+);
+
+public sealed record QuizExportQuestionDto(
+    string Number,
+    string QuestionText,
+    List<string> Options,
+    string? UserAnswer,
+    string? CorrectAnswer,
+    string? GeminiAnswer,
+    string? GeminiExplanation
+);
+
 public sealed record DocxExportItemDto(
     string Cmid,
     string Title,
@@ -137,7 +196,9 @@ public sealed record DocxExportItemDto(
     string? DescriptionText,
     string? Code,
     string? FileName,
-    string? GradeText
+    string? GradeText,
+    string? ModType = null,
+    List<QuizExportQuestionDto>? QuizQuestions = null
 );
 
 public sealed record DocxExportRequest(

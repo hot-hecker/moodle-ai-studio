@@ -842,4 +842,171 @@ public static partial class MoodleHtmlParser
 
     [GeneratedRegex("""([0-9]+(?:\.[0-9]+)?)""")]
     private static partial Regex FirstNumberRegex();
+
+    [GeneratedRegex("""href=["']([^"']*mod/quiz/(?:review|attempt)\.php\?[^"']*)["']""", RegexOptions.IgnoreCase)]
+    private static partial Regex QuizAttemptOrReviewLinkRegex();
+
+    [GeneratedRegex("""<form[^>]*action=["']([^"']*mod/quiz/startattempt\.php[^"']*)["'][^>]*>([\s\S]*?)</form>""", RegexOptions.IgnoreCase)]
+    private static partial Regex QuizStartFormRegex();
+
+    [GeneratedRegex("""<div[^>]*\bid=["']question-(\d+-\d+)["'][^>]*class=["']([^"']*\bque\b[^"']*)["'][^>]*>""", RegexOptions.IgnoreCase)]
+    private static partial Regex QuizQuestionStartRegex();
+
+    [GeneratedRegex("""<span[^>]*class=["'][^"']*\bqno\b[^"']*["'][^>]*>([\s\S]*?)</span>""", RegexOptions.IgnoreCase)]
+    private static partial Regex QuizQnoRegex();
+
+    [GeneratedRegex("""<div[^>]*class=["'][^"']*\bstate\b[^"']*["'][^>]*>([\s\S]*?)</div>""", RegexOptions.IgnoreCase)]
+    private static partial Regex QuizStateRegex();
+
+    [GeneratedRegex("""<input\b([^>]*\btype=["']?(?:radio|checkbox)["']?[^>]*)>([\s\S]*?)(?=<div\b|<input\b|$)""", RegexOptions.IgnoreCase)]
+    private static partial Regex QuizChoiceInputRegex();
+
+    [GeneratedRegex("""<input\b[^>]*\btype=["']?text["']?[^>]*\bvalue=["']([^"']*)["']""", RegexOptions.IgnoreCase)]
+    private static partial Regex QuizTextInputValueRegex();
+
+    [GeneratedRegex("""<a\b[^>]*href=["']([^"']*mod/quiz/(?:attempt|review)\.php\?[^"']*\bpage=(\d+)[^"']*)["']""", RegexOptions.IgnoreCase)]
+    private static partial Regex QuizPageLinkRegex();
+
+    public static (string? ReviewUrl, string? AttemptUrl, string? StartActionUrl, Dictionary<string, string> StartHiddenInputs, string? IntroText, string? GradeText) ParseQuizViewHtml(string html, string baseUrl)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+            return (null, null, null, new Dictionary<string, string>(), null, null);
+
+        string? reviewUrl = null;
+        string? attemptUrl = null;
+
+        foreach (Match m in QuizAttemptOrReviewLinkRegex().Matches(html))
+        {
+            var raw = WebUtility.HtmlDecode(m.Groups[1].Value);
+            var full = raw.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                ? raw
+                : $"{baseUrl.TrimEnd('/')}/{(raw.StartsWith('/') ? raw.TrimStart('/') : $"mod/quiz/{raw}")}";
+
+            if (full.Contains("attempt.php", StringComparison.OrdinalIgnoreCase) && attemptUrl is null)
+                attemptUrl = full;
+            else if (full.Contains("review.php", StringComparison.OrdinalIgnoreCase) && reviewUrl is null)
+                reviewUrl = full;
+        }
+
+        string? startActionUrl = null;
+        var startHidden = new Dictionary<string, string>();
+        var formMatch = QuizStartFormRegex().Match(html);
+        if (formMatch.Success)
+        {
+            var rawAction = WebUtility.HtmlDecode(formMatch.Groups[1].Value);
+            startActionUrl = rawAction.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                ? rawAction
+                : $"{baseUrl.TrimEnd('/')}/{(rawAction.StartsWith('/') ? rawAction.TrimStart('/') : $"mod/quiz/{rawAction}")}";
+            startHidden = ExtractHiddenLoginInputs(formMatch.Groups[2].Value);
+        }
+
+        var introHtml = ExtractDivInnerHtmlByMarker(html, "id=\"intro\"", "class=\"box py-3 generalbox\"", "quizinfo");
+        var introText = !string.IsNullOrWhiteSpace(introHtml) ? ConvertHtmlToReadableText(introHtml) : null;
+
+        string? gradeText = null;
+        var gradeMatch = SubmissionGradeRegex().Match(StripTags(html));
+        if (gradeMatch.Success)
+        {
+            gradeText = $"{gradeMatch.Groups[1].Value} / {gradeMatch.Groups[2].Value}";
+        }
+
+        return (reviewUrl, attemptUrl, startActionUrl, startHidden, introText, gradeText);
+    }
+
+    public static List<string> ExtractQuizPageUrls(string html, string currentUrl)
+    {
+        var urls = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { currentUrl };
+        foreach (Match m in QuizPageLinkRegex().Matches(html))
+        {
+            var raw = WebUtility.HtmlDecode(m.Groups[1].Value);
+            if (!Uri.TryCreate(new Uri(currentUrl), raw, out var resolved)) continue;
+            var full = resolved.ToString();
+            if (seen.Add(full)) urls.Add(full);
+        }
+        return urls;
+    }
+
+    public static List<QuizQuestionDto> ParseQuizQuestionsFromHtml(string html)
+    {
+        var list = new List<QuizQuestionDto>();
+        if (string.IsNullOrWhiteSpace(html)) return list;
+
+        var starts = QuizQuestionStartRegex().Matches(html);
+        for (int i = 0; i < starts.Count; i++)
+        {
+            var startIdx = starts[i].Index;
+            var endIdx = (i + 1 < starts.Count) ? starts[i + 1].Index : html.Length;
+            var qHtml = html[startIdx..endIdx];
+
+            var slot = starts[i].Groups[1].Value;
+            var cls = starts[i].Groups[2].Value;
+            var qType = "question";
+            foreach (var token in cls.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (token is not "que" and not "deferredfeedback" and not "interactive" and not "immediatefeedback"
+                    and not "notyetanswered" and not "answersaved" and not "complete" and not "correct" and not "incorrect" and not "partiallycorrect")
+                {
+                    qType = token;
+                    break;
+                }
+            }
+
+            var qnoMatch = QuizQnoRegex().Match(qHtml);
+            var qNum = qnoMatch.Success ? CleanInlineText(StripTags(qnoMatch.Groups[1].Value)) : (list.Count + 1).ToString();
+
+            var stateMatch = QuizStateRegex().Match(qHtml);
+            var stateText = stateMatch.Success ? CleanInlineText(StripTags(stateMatch.Groups[1].Value)) : null;
+
+            var qTextHtml = ExtractDivInnerHtmlByMarker(qHtml, "class=\"qtext\"", "qtext");
+            var qText = !string.IsNullOrWhiteSpace(qTextHtml) ? ConvertHtmlToReadableText(qTextHtml) : "";
+
+            var options = new List<QuizOptionDto>();
+            string? userAnswer = null;
+
+            var answerHtml = ExtractDivInnerHtmlByMarker(qHtml, "class=\"answer\"", "answer");
+            if (!string.IsNullOrWhiteSpace(answerHtml))
+            {
+                var choiceMatches = QuizChoiceInputRegex().Matches(answerHtml);
+                int optIdx = 0;
+                foreach (Match cm in choiceMatches)
+                {
+                    var attrs = cm.Groups[1].Value;
+                    var isSelected = attrs.Contains("checked", StringComparison.OrdinalIgnoreCase);
+                    var rawChoiceText = CleanInlineText(StripTags(cm.Groups[2].Value));
+                    if (string.IsNullOrWhiteSpace(rawChoiceText)) continue;
+
+                    var label = ((char)('A' + (optIdx % 26))).ToString();
+                    options.Add(new QuizOptionDto(label, rawChoiceText, isSelected, null));
+                    if (isSelected)
+                    {
+                        userAnswer = userAnswer is null ? $"{label}) {rawChoiceText}" : $"{userAnswer}; {label}) {rawChoiceText}";
+                    }
+                    optIdx++;
+                }
+
+                if (options.Count == 0)
+                {
+                    var textVal = QuizTextInputValueRegex().Match(answerHtml);
+                    if (textVal.Success && !string.IsNullOrWhiteSpace(textVal.Groups[1].Value))
+                    {
+                        userAnswer = WebUtility.HtmlDecode(textVal.Groups[1].Value).Trim();
+                    }
+                }
+            }
+
+            var rightHtml = ExtractDivInnerHtmlByMarker(qHtml, "class=\"rightanswer\"", "rightanswer");
+            var rightAns = !string.IsNullOrWhiteSpace(rightHtml) ? CleanInlineText(StripTags(rightHtml)) : null;
+
+            var feedbackHtml = ExtractDivInnerHtmlByMarker(qHtml, "class=\"specificfeedback\"", "class=\"generalfeedback\"");
+            var feedback = !string.IsNullOrWhiteSpace(feedbackHtml) ? CleanInlineText(StripTags(feedbackHtml)) : null;
+
+            if (!string.IsNullOrWhiteSpace(qText) || options.Count > 0)
+            {
+                list.Add(new QuizQuestionDto(qNum, slot, qType, qText, options, userAnswer, rightAns, stateText, feedback));
+            }
+        }
+
+        return list;
+    }
 }

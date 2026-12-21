@@ -134,17 +134,61 @@ public sealed class DocxExportService
                     spaceAfter: 100);
             }
 
-            WriteStyledParagraph(xw, "Problem Statement", fontSizeHalfPts: 21, bold: true, colorHex: "334155", spaceAfter: 40);
-            var desc = string.IsNullOrWhiteSpace(item.DescriptionText)
-                ? "(No description available)"
-                : item.DescriptionText!;
-            WriteMultilineParagraph(xw, desc, monospace: false, fontSizeHalfPts: 21, colorHex: "1E293B", shaded: false);
+            if (item.ModType == "quiz")
+            {
+                if (!string.IsNullOrWhiteSpace(item.DescriptionText))
+                {
+                    WriteStyledParagraph(xw, "Quiz Overview", fontSizeHalfPts: 21, bold: true, colorHex: "334155", spaceAfter: 40);
+                    WriteMultilineParagraph(xw, item.DescriptionText!, monospace: false, fontSizeHalfPts: 21, colorHex: "1E293B", shaded: false);
+                }
 
-            WriteStyledParagraph(xw, "Source Code", fontSizeHalfPts: 21, bold: true, colorHex: "334155", spaceBefore: 120, spaceAfter: 40);
-            var code = string.IsNullOrWhiteSpace(item.Code)
-                ? "// No saved code or local draft found for this task."
-                : item.Code!;
-            WriteMultilineParagraph(xw, code, monospace: true, fontSizeHalfPts: 19, colorHex: "0F172A", shaded: true);
+                var questions = item.QuizQuestions ?? [];
+                if (questions.Count == 0)
+                {
+                    WriteStyledParagraph(xw, "No quiz questions loaded (open or start an attempt in Moodle first).", fontSizeHalfPts: 20, bold: false, colorHex: "64748B", spaceAfter: 60);
+                }
+                else
+                {
+                    foreach (var q in questions)
+                    {
+                        WriteStyledParagraph(xw, $"Q{SanitizeXml(q.Number)}. {SanitizeXml(q.QuestionText)}", fontSizeHalfPts: 22, bold: true, colorHex: "0F172A", spaceBefore: 100, spaceAfter: 40);
+                        if (q.Options is { Count: > 0 })
+                        {
+                            WriteMultilineParagraph(xw, string.Join("\n", q.Options), monospace: false, fontSizeHalfPts: 20, colorHex: "334155", shaded: false);
+                        }
+                        if (!string.IsNullOrWhiteSpace(q.UserAnswer))
+                        {
+                            WriteStyledParagraph(xw, $"Your Answer: {SanitizeXml(q.UserAnswer!)}", fontSizeHalfPts: 20, bold: false, colorHex: "1D4ED8", spaceAfter: 20);
+                        }
+                        if (!string.IsNullOrWhiteSpace(q.CorrectAnswer))
+                        {
+                            WriteStyledParagraph(xw, $"Correct Answer: {SanitizeXml(q.CorrectAnswer!)}", fontSizeHalfPts: 20, bold: true, colorHex: "15803D", spaceAfter: 20);
+                        }
+                        if (!string.IsNullOrWhiteSpace(q.GeminiAnswer))
+                        {
+                            WriteStyledParagraph(xw, $"Gemini Answer: {SanitizeXml(q.GeminiAnswer!)}", fontSizeHalfPts: 20, bold: true, colorHex: "4F46E5", spaceAfter: 20);
+                        }
+                        if (!string.IsNullOrWhiteSpace(q.GeminiExplanation))
+                        {
+                            WriteMultilineParagraph(xw, $"Explanation: {q.GeminiExplanation}", monospace: false, fontSizeHalfPts: 19, colorHex: "475569", shaded: true);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                WriteStyledParagraph(xw, "Problem Statement", fontSizeHalfPts: 21, bold: true, colorHex: "334155", spaceAfter: 40);
+                var desc = string.IsNullOrWhiteSpace(item.DescriptionText)
+                    ? "(No description available)"
+                    : item.DescriptionText!;
+                WriteMultilineParagraph(xw, desc, monospace: false, fontSizeHalfPts: 21, colorHex: "1E293B", shaded: false);
+
+                WriteStyledParagraph(xw, "Source Code", fontSizeHalfPts: 21, bold: true, colorHex: "334155", spaceBefore: 120, spaceAfter: 40);
+                var code = string.IsNullOrWhiteSpace(item.Code)
+                    ? "// No saved code or local draft found for this task."
+                    : item.Code!;
+                WriteMultilineParagraph(xw, code, monospace: true, fontSizeHalfPts: 19, colorHex: "0F172A", shaded: true);
+            }
 
             if (i < items.Count - 1)
             {

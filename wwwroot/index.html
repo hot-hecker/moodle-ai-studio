@@ -161,6 +161,7 @@
               <button class="chip active" data-filter="all" type="button">All</button>
               <button class="chip" data-filter="tasks" type="button">Lab Tasks</button>
               <button class="chip" data-filter="extra" type="button">Basic / Extra</button>
+              <button class="chip" data-filter="quizzes" type="button">Quizzes</button>
               <button class="chip" data-filter="done" type="button">10/10 Done</button>
             </div>
             <div id="sidebar-select-bar" class="sidebar-select-bar hidden">
@@ -190,9 +191,10 @@
                 <div id="export-menu-wrap" class="export-menu-wrap">
                   <button id="export-menu-btn" class="btn ghost small" type="button" aria-expanded="false">📄 Export .docx ▾</button>
                   <div id="export-dropdown" class="export-dropdown hidden">
-                    <button id="export-task-docx-btn" class="export-opt" type="button">📄 Current Program (.docx)</button>
+                    <button id="export-task-docx-btn" class="export-opt" type="button">📄 Current Item (.docx)</button>
                     <button id="export-unit-docx-btn" class="export-opt" type="button">📁 Current Unit (.docx)</button>
-                    <button id="export-ticked-docx-btn" class="export-opt" type="button">☑ Ticked Tasks (.docx)</button>
+                    <button id="export-ticked-docx-btn" class="export-opt" type="button">☑ Ticked Items (.docx)</button>
+                    <button id="export-quizzes-docx-btn" class="export-opt" type="button">📝 All Quizzes (.docx)</button>
                     <button id="export-all-docx-btn" class="export-opt" type="button">📚 Entire Course (.docx)</button>
                   </div>
                 </div>
@@ -201,6 +203,21 @@
             </div>
             <pre id="prob-desc" class="problem-desc">Pick a task from the sidebar to view the problem statement and start coding.</pre>
           </div>
+
+          <section id="quiz-workspace" class="quiz-workspace hidden">
+            <div class="quiz-toolbar">
+              <div class="quiz-status-wrap">
+                <span id="quiz-mode-pill" class="pill accent">QUIZ</span>
+                <span id="quiz-status-text" class="muted">Select a quiz to view questions.</span>
+              </div>
+              <div class="quiz-actions">
+                <button id="quiz-refresh-btn" class="btn ghost small" type="button">↻ Refresh</button>
+                <button id="quiz-start-btn" class="btn primary small hidden" type="button">▶ Start / Load Attempt</button>
+                <button id="quiz-ask-all-btn" class="btn ai small" type="button" disabled>✨ Ask Gemini (All Questions)</button>
+              </div>
+            </div>
+            <div id="quiz-questions-list" class="quiz-questions-list"></div>
+          </section>
 
           <div class="editor-toolbar">
             <div class="toolbar-group">

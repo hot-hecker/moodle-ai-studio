@@ -994,6 +994,108 @@ public sealed class MoodleClientService(MoodleSessionStore store)
         }
     }
 
+    public async Task<QuizDetailsResponse> GetQuizDetailsAsync(
+        MoodleUserSession session, string cmid, bool startAttempt, CancellationToken ct)
+    {
+        var rawLog = new StringBuilder();
+        var viewUrl = $"{session.BaseUrl}/mod/quiz/view.php?id={Uri.EscapeDataString(cmid)}";
+        try
+        {
+            var viewResp = await session.Http.GetAsync(viewUrl, ct);
+            var viewHtml = await viewResp.Content.ReadAsStringAsync(ct);
+            rawLog.AppendLine($"GET {viewUrl} -> {(int)viewResp.StatusCode}");
+
+            if (MoodleHtmlParser.LooksLikeLoginPage(viewHtml))
+            {
+                return new QuizDetailsResponse(cmid, $"Quiz {cmid}", null, "error", null, false, null,
+                    "Moodle session expired. Please sign in again.", [], rawLog.ToString());
+            }
+
+            session.SessKey = MoodleHtmlParser.ExtractSessKey(viewHtml) ?? session.SessKey;
+            var (reviewUrl, attemptUrl, startActionUrl, startHidden, introText, gradeText) =
+                MoodleHtmlParser.ParseQuizViewHtml(viewHtml, session.BaseUrl);
+
+            string? targetUrl = attemptUrl ?? reviewUrl;
+            string attemptMode = attemptUrl is not null ? "attempt" : (reviewUrl is not null ? "review" : "not_started");
+            string? firstPageHtml = null;
+
+            if (startAttempt && startActionUrl is not null)
+            {
+                var formFields = new Dictionary<string, string>(startHidden)
+                {
+                    ["cmid"] = cmid
+                };
+                if (!formFields.ContainsKey("sesskey") && !string.IsNullOrEmpty(session.SessKey))
+                {
+                    formFields["sesskey"] = session.SessKey;
+                }
+
+                using var postContent = new FormUrlEncodedContent(formFields);
+                var startResp = await session.Http.PostAsync(startActionUrl, postContent, ct);
+                firstPageHtml = await startResp.Content.ReadAsStringAsync(ct);
+                targetUrl = startResp.RequestMessage?.RequestUri?.ToString() ?? startActionUrl;
+                attemptMode = "attempt";
+                rawLog.AppendLine($"POST {startActionUrl} -> {(int)startResp.StatusCode} ({targetUrl})");
+            }
+
+            var questions = new List<QuizQuestionDto>();
+            string? attemptId = null;
+            if (!string.IsNullOrWhiteSpace(targetUrl))
+            {
+                var attMatch = Regex.Match(targetUrl, @"[?&]attempt=(\d+)", RegexOptions.IgnoreCase);
+                if (attMatch.Success) attemptId = attMatch.Groups[1].Value;
+
+                if (firstPageHtml is null)
+                {
+                    var pageResp = await session.Http.GetAsync(targetUrl, ct);
+                    firstPageHtml = await pageResp.Content.ReadAsStringAsync(ct);
+                    rawLog.AppendLine($"GET {targetUrl} -> {(int)pageResp.StatusCode}");
+                }
+
+                questions.AddRange(MoodleHtmlParser.ParseQuizQuestionsFromHtml(firstPageHtml));
+                var extraPages = MoodleHtmlParser.ExtractQuizPageUrls(firstPageHtml, targetUrl).Take(20);
+                foreach (var pageUrl in extraPages)
+                {
+                    var pResp = await session.Http.GetAsync(pageUrl, ct);
+                    if (!pResp.IsSuccessStatusCode) continue;
+                    var pHtml = await pResp.Content.ReadAsStringAsync(ct);
+                    rawLog.AppendLine($"GET {pageUrl} -> {(int)pResp.StatusCode}");
+                    var pageQs = MoodleHtmlParser.ParseQuizQuestionsFromHtml(pHtml);
+                    foreach (var q in pageQs)
+                    {
+                        if (!questions.Any(existing => existing.Slot == q.Slot))
+                            questions.Add(q);
+                    }
+                }
+            }
+
+            var statusMsg = questions.Count > 0
+                ? $"Loaded {questions.Count} question(s) ({attemptMode})."
+                : (startActionUrl is not null
+                    ? "Quiz has not been started yet. Click 'Start / Load Attempt' to open questions."
+                    : "No questions visible on this quiz page yet (may be closed or restricted).");
+
+            return new QuizDetailsResponse(
+                cmid,
+                $"Quiz {cmid}",
+                introText,
+                attemptMode,
+                attemptId,
+                startActionUrl is not null,
+                gradeText,
+                statusMsg,
+                questions,
+                rawLog.ToString()
+            );
+        }
+        catch (Exception ex)
+        {
+            rawLog.AppendLine($"Exception: {ex.Message}");
+            return new QuizDetailsResponse(cmid, $"Quiz {cmid}", null, "error", null, false, null,
+                $"Failed to load quiz: {ex.Message}", [], rawLog.ToString());
+        }
+    }
+
     private static string ExtractMoodleSessionCookie(string raw)
     {
         var trimmed = raw.Trim();
