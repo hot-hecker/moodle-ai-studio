@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Moodle AI Studio — Visual Coding Studio &amp; Gemini Auto-Fixer</title>
+  <title>Moodle AI Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -15,18 +15,18 @@
           <div class="brand-badge">M+</div>
           <div>
             <h1>Moodle AI Studio</h1>
-            <p class="subtitle">Modern IDE over Legacy Moodle · VPL Auto-Grading · Gemini 3.5</p>
+            <p class="subtitle">Coding labs &amp; quizzes with Gemini</p>
           </div>
         </div>
 
         <div class="field">
-          <label for="moodle-url">Legacy Moodle URL</label>
+          <label for="moodle-url">Moodle URL</label>
           <input id="moodle-url" type="url" value="https://grietmoodle.com/moodle" placeholder="https://grietmoodle.com/moodle" />
         </div>
 
         <div class="tabs" role="tablist">
-          <button id="tab-creds" class="tab active" type="button">Username &amp; Password</button>
-          <button id="tab-cookie" class="tab" type="button">MoodleSession Cookie</button>
+          <button id="tab-creds" class="tab active" type="button">Credentials</button>
+          <button id="tab-cookie" class="tab" type="button">Session Cookie</button>
         </div>
 
         <form id="login-form">
@@ -37,25 +37,25 @@
             </div>
             <div class="field">
               <label for="password">Password</label>
-              <input id="password" type="password" autocomplete="current-password" placeholder="Enter Moodle password" />
+              <input id="password" type="password" autocomplete="current-password" placeholder="Password" />
             </div>
           </div>
 
           <div id="panel-cookie" class="hidden">
             <div class="field">
-              <label for="moodle-cookie">MoodleSession Cookie or Copy-as-cURL</label>
-              <textarea id="moodle-cookie" rows="3" placeholder="Paste MoodleSession value, Cookie header, OR right-click any request in DevTools Network → Copy as cURL and paste here"></textarea>
+              <label for="moodle-cookie">MoodleSession or cURL</label>
+              <textarea id="moodle-cookie" rows="3" placeholder="Paste MoodleSession value or Copy as cURL"></textarea>
             </div>
             <p class="hint">
-              Works on any login method (including Google/Microsoft SSO or bot checks): log into Moodle in your browser, press <kbd>F12</kbd> → Network → right-click any page → <strong>Copy as cURL</strong> (or copy <code>MoodleSession</code>) and paste above.
+              Log in to Moodle → <kbd>F12</kbd> → Network → <strong>Copy as cURL</strong> or copy <code>MoodleSession</code>.
             </p>
           </div>
 
           <div id="auth-error" class="alert error hidden"></div>
 
           <div class="auth-actions">
-            <button id="login-btn" class="btn primary full" type="submit">Connect to Moodle</button>
-            <button id="preview-btn" class="btn ghost full" type="button">Preview Sample Course (PPS Lab 1–15)</button>
+            <button id="login-btn" class="btn primary full" type="submit">Sign In</button>
+            <button id="preview-btn" class="btn ghost full" type="button">Try Sample Course</button>
           </div>
         </form>
       </div>
@@ -67,15 +67,15 @@
         <div class="topbar-left">
           <button id="mobile-tasks-btn" class="btn ghost small mobile-only" type="button" aria-label="Open Tasks">☰ Tasks</button>
           <div class="brand-mini" title="Moodle AI Studio">M+</div>
-          <select id="course-select" class="select-input course-select" title="Select Course"></select>
-          <span id="student-badge" class="pill">Student</span>
-          <span id="runner-health-pill" class="pill subtle hide-sm">Checking runner...</span>
+          <select id="course-select" class="select-input course-select" title="Course"></select>
+          <span id="student-badge" class="pill subtle">Student</span>
+          <span id="runner-health-pill" class="pill subtle hidden"></span>
         </div>
 
         <div class="topbar-right">
           <div class="api-key-vault-bar">
-            <select id="gemini-key-select" class="select-input key-select" title="Saved Gemini API Keys (stored locally in browser)"></select>
-            <button id="manage-keys-btn" class="btn ghost small" type="button" title="Add, label, or manage saved Gemini API keys">🔑 Keys</button>
+            <select id="gemini-key-select" class="select-input key-select" title="Saved Gemini API Keys"></select>
+            <button id="manage-keys-btn" class="btn ghost small" type="button" title="Manage API Keys">🔑 Keys</button>
           </div>
           <select id="gemini-model" class="select-input model-select" title="Gemini Model">
             <option value="gemini-3.5-flash" selected>gemini-3.5-flash</option>
@@ -83,10 +83,10 @@
             <option value="gemini-2.5-pro">gemini-2.5-pro</option>
             <option value="gemini-2.0-flash">gemini-2.0-flash</option>
           </select>
-          <span id="api-calls-pill" class="pill api-pill" title="Gemini API requests made in this browser session">API: 0</span>
-          <button id="max-mary-toggle-btn" class="btn max-mary small" type="button" title="Open Max Mary batch solver &amp; unit/task checkboxes">⚡ Max Mary</button>
+          <span id="api-calls-pill" class="pill api-pill" title="Gemini API calls this session">API: 0</span>
+          <button id="max-mary-toggle-btn" class="btn max-mary small" type="button">⚡ Max Mary</button>
           <button id="stop-max-mary-btn" class="btn danger small hidden" type="button">Stop</button>
-          <button id="logout-btn" class="btn ghost small" type="button">Disconnect</button>
+          <button id="logout-btn" class="btn ghost small" type="button">Sign Out</button>
         </div>
       </header>
 
@@ -94,84 +94,79 @@
       <div id="key-vault-modal" class="modal-backdrop hidden">
         <div class="modal-card" role="dialog" aria-labelledby="key-vault-title">
           <div class="modal-head">
-            <strong id="key-vault-title">🔑 Saved Gemini API Keys</strong>
+            <strong id="key-vault-title">Gemini API Keys</strong>
             <button id="close-key-vault-btn" class="btn ghost tiny" type="button">✕</button>
           </div>
-          <p class="hint">
-            Keys are saved persistently in your browser's local storage (never stored on disk by the server). Add multiple keys to auto-rotate when hitting 429 rate limits.
-          </p>
+          <p class="hint">Stored locally in your browser. Add multiple keys to auto-rotate on 429 limits.</p>
           <div class="key-add-form">
-            <input id="new-key-label" type="text" placeholder="Optional Name (e.g. Personal, Key 2)" maxlength="32" />
+            <input id="new-key-label" type="text" placeholder="Label (optional)" maxlength="32" />
             <div class="key-input-row">
-              <input id="new-key-value" type="password" placeholder="Paste Gemini API Key (AIza...)" autocomplete="off" />
+              <input id="new-key-value" type="password" placeholder="Paste Gemini API key (AIza...)" autocomplete="off" />
               <button id="toggle-new-key-vis" class="btn icon-btn" type="button" title="Show/Hide">👁</button>
             </div>
-            <button id="add-key-btn" class="btn ai-primary small full" type="button">+ Save Key to Vault</button>
+            <button id="add-key-btn" class="btn ai-primary small full" type="button">Save Key</button>
           </div>
           <label class="toggle-wrap mt">
             <input id="auto-rotate-keys" type="checkbox" checked />
-            <span>Auto-switch to next saved key if Gemini hits 429 quota</span>
+            <span>Auto-rotate keys on 429 quota</span>
           </label>
           <div id="saved-keys-list" class="saved-keys-list"></div>
         </div>
       </div>
 
-      <!-- Session Expired Non-Destructive Banner -->
+      <!-- Session Expired Banner -->
       <div id="session-expired-banner" class="session-banner hidden">
-        <span>⚠️ Moodle session expired or restarted — your unsaved editor code is safe.</span>
+        <span>Session expired — your unsaved code is safe.</span>
         <div class="session-banner-actions">
-          <input id="quick-reauth-cookie" type="text" placeholder="Paste fresh MoodleSession or Copy-as-cURL..." />
+          <input id="quick-reauth-cookie" type="text" placeholder="Paste MoodleSession or cURL..." />
           <button id="quick-reauth-btn" class="btn primary tiny" type="button">Reconnect</button>
-          <button id="full-reauth-btn" class="btn ghost tiny" type="button">Full Login</button>
+          <button id="full-reauth-btn" class="btn ghost tiny" type="button">Sign In</button>
         </div>
       </div>
 
-      <!-- On-Demand Max Mary Command Drawer (appears when ⚡ Max Mary is clicked) -->
+      <!-- Max Mary Batch Drawer -->
       <div id="max-mary-drawer" class="max-mary-drawer hidden">
         <div class="max-mary-drawer-info">
-          <span class="pill accent">⚡ Max Mary Batch Mode</span>
-          <span id="ticked-count-pill" class="muted">0 ticked — tick units or programs on the left</span>
+          <span class="pill warn">⚡ Max Mary</span>
+          <span id="ticked-count-pill" class="muted">0 selected</span>
         </div>
         <div class="max-mary-drawer-controls">
-          <select id="max-mary-scope" class="select-input small" title="Max Mary Scope">
-            <option value="unit" selected>Current Unit ≠ 10/10</option>
-            <option id="max-mary-ticked-opt" value="ticked">Ticked Units / Programs (0)</option>
-            <option value="section">Entire Section ≠ 10/10</option>
-            <option value="overkill">Overkill: Whole Course ≠ 10/10</option>
+          <select id="max-mary-scope" class="select-input small" title="Scope">
+            <option value="unit" selected>Current Unit</option>
+            <option id="max-mary-ticked-opt" value="ticked">Selected (0)</option>
+            <option value="section">Current Section</option>
+            <option value="overkill">All Unfinished</option>
           </select>
-          <button id="tick-pending-btn" class="btn ghost small" type="button" title="Tick all visible tasks that are not 10/10">☑ Tick ≠10/10</button>
-          <button id="clear-ticks-btn" class="btn ghost small" type="button">Clear Ticks</button>
-          <button id="max-mary-btn" class="btn max-mary small" type="button">▶ Start Max Mary</button>
-          <button id="close-max-mary-btn" class="btn ghost small" type="button" title="Exit Max Mary Selection Mode">✕</button>
+          <button id="tick-pending-btn" class="btn ghost small" type="button">Tick ≠10/10</button>
+          <button id="clear-ticks-btn" class="btn ghost small" type="button">Clear</button>
+          <button id="max-mary-btn" class="btn max-mary small" type="button">▶ Start</button>
+          <button id="close-max-mary-btn" class="btn ghost small" type="button" aria-label="Close">✕</button>
         </div>
       </div>
 
       <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
 
       <div class="main-grid">
-        <!-- Left Sidebar: Units & Tasks -->
+        <!-- Left Sidebar -->
         <aside id="task-sidebar" class="sidebar">
           <div class="sidebar-mobile-head mobile-only">
-            <strong>Course Units &amp; Labs</strong>
-            <button id="mobile-sidebar-close" class="btn ghost tiny" type="button">✕ Close</button>
+            <strong>Course</strong>
+            <button id="mobile-sidebar-close" class="btn ghost tiny" type="button">✕</button>
           </div>
           <div class="sidebar-controls">
-            <input id="task-search" type="search" placeholder="Search tasks (e.g. 15A, matrix, sort)..." />
+            <input id="task-search" type="search" placeholder="Search tasks or quizzes..." />
             <div class="filter-chips">
               <button class="chip active" data-filter="all" type="button">All</button>
-              <button class="chip" data-filter="tasks" type="button">Lab Tasks</button>
-              <button class="chip" data-filter="extra" type="button">Basic / Extra</button>
+              <button class="chip" data-filter="tasks" type="button">Labs</button>
+              <button class="chip" data-filter="extra" type="button">Extra</button>
               <button class="chip" data-filter="quizzes" type="button">Quizzes</button>
-              <button class="chip" data-filter="done" type="button">10/10 Done</button>
-            </div>
-            <div id="sidebar-select-bar" class="sidebar-select-bar hidden">
-              <span class="muted">Tick units or tasks for Max Mary / Export</span>
+              <button class="chip" data-filter="done" type="button">Done</button>
             </div>
           </div>
           <div id="task-tree" class="task-tree"></div>
         </aside>
 
-        <!-- Right Coding & AI Studio -->
+        <!-- Main Studio -->
         <main class="studio">
           <div class="problem-card">
             <div class="problem-header">
@@ -182,79 +177,81 @@
                   <span id="prob-due" class="pill warn hidden">Due</span>
                   <span id="prob-grade" class="pill done hidden">Grade</span>
                 </div>
-                <h2 id="prob-title">Select a programming task</h2>
+                <h2 id="prob-title">Select a task</h2>
               </div>
               <div class="problem-links">
                 <button id="toggle-done-btn" class="btn ghost small" type="button">Mark Done</button>
-                <button id="load-vpl-btn" class="btn ghost small" type="button">Load VPL</button>
-                <button id="save-vpl-btn" class="btn ghost small" type="button" title="Save code to Moodle VPL">💾 Save</button>
+                <button id="load-vpl-btn" class="btn ghost small" type="button">Load</button>
+                <button id="save-vpl-btn" class="btn ghost small" type="button">Save</button>
                 <div id="export-menu-wrap" class="export-menu-wrap">
-                  <button id="export-menu-btn" class="btn ghost small" type="button" aria-expanded="false">📄 Export .docx ▾</button>
+                  <button id="export-menu-btn" class="btn ghost small" type="button" aria-expanded="false">Export ▾</button>
                   <div id="export-dropdown" class="export-dropdown hidden">
-                    <button id="export-task-docx-btn" class="export-opt" type="button">📄 Current Item (.docx)</button>
-                    <button id="export-unit-docx-btn" class="export-opt" type="button">📁 Current Unit (.docx)</button>
-                    <button id="export-ticked-docx-btn" class="export-opt" type="button">☑ Ticked Items (.docx)</button>
-                    <button id="export-quizzes-docx-btn" class="export-opt" type="button">📝 All Quizzes (.docx)</button>
-                    <button id="export-all-docx-btn" class="export-opt" type="button">📚 Entire Course (.docx)</button>
+                    <button id="export-task-docx-btn" class="export-opt" type="button">Current Item (.docx)</button>
+                    <button id="export-unit-docx-btn" class="export-opt" type="button">Current Unit (.docx)</button>
+                    <button id="export-ticked-docx-btn" class="export-opt" type="button">Selected Items (.docx)</button>
+                    <button id="export-quizzes-docx-btn" class="export-opt" type="button">All Quizzes (.docx)</button>
+                    <button id="export-all-docx-btn" class="export-opt" type="button">Entire Course (.docx)</button>
                   </div>
                 </div>
                 <a id="open-legacy-link" class="btn ghost small" href="#" target="_blank" rel="noopener">Moodle ↗</a>
               </div>
             </div>
-            <pre id="prob-desc" class="problem-desc">Pick a task from the sidebar to view the problem statement and start coding.</pre>
+            <pre id="prob-desc" class="problem-desc">Choose a coding lab or quiz from the sidebar.</pre>
           </div>
 
+          <!-- Quiz Workspace -->
           <section id="quiz-workspace" class="quiz-workspace hidden">
             <div class="quiz-toolbar">
               <div class="quiz-status-wrap">
-                <span id="quiz-mode-pill" class="pill accent">QUIZ</span>
-                <span id="quiz-status-text" class="muted">Select a quiz to view questions.</span>
+                <span id="quiz-mode-pill" class="pill quiz">QUIZ</span>
+                <span id="quiz-status-text" class="muted"></span>
               </div>
               <div class="quiz-actions">
                 <button id="quiz-refresh-btn" class="btn ghost small" type="button">↻ Refresh</button>
-                <button id="quiz-start-btn" class="btn primary small hidden" type="button">▶ Start / Load Attempt</button>
-                <button id="quiz-ask-all-btn" class="btn ai small" type="button" disabled>✨ Ask Gemini (All Questions)</button>
+                <button id="quiz-start-btn" class="btn primary small hidden" type="button">▶ Start Attempt</button>
+                <button id="quiz-ask-all-btn" class="btn ai-primary small" type="button" disabled>✨ Solve All</button>
               </div>
             </div>
             <div id="quiz-questions-list" class="quiz-questions-list"></div>
           </section>
 
+          <!-- Coding Toolbar -->
           <div class="editor-toolbar">
             <div class="toolbar-group">
               <label class="inline-label">
-                Lang:
+                Lang
                 <select id="lang-select" class="select-input small">
-                  <option value="c" selected>C (GCC)</option>
+                  <option value="c" selected>C</option>
                   <option value="python">Python 3</option>
-                  <option value="cpp">C++ (C++17)</option>
+                  <option value="cpp">C++</option>
                   <option value="java">Java</option>
                 </select>
               </label>
               <label class="inline-label">
-                Mode:
+                Runner
                 <select id="runner-mode" class="select-input small">
-                  <option value="local" selected>In-App Runner</option>
+                  <option value="local" selected>In-App</option>
                   <option value="vpl">Moodle VPL</option>
                 </select>
               </label>
-              <button id="starter-btn" class="btn ghost small" type="button">Reset Boilerplate</button>
+              <button id="starter-btn" class="btn ghost small" type="button">Reset</button>
               <button id="copy-code-btn" class="btn ghost small" type="button">Copy</button>
             </div>
 
             <div class="toolbar-group">
-              <label class="inline-label" title="Where Ask Gemini puts generated code">
-                Gemini Output:
+              <label class="inline-label">
+                AI Target
                 <select id="gemini-target" class="select-input small">
                   <option value="tab" selected>Gemini Tab</option>
-                  <option value="editor">In Editor</option>
+                  <option value="editor">Editor</option>
                 </select>
               </label>
-              <label class="toggle-wrap" title="Toggle explanation with Gemini code">
+              <label class="toggle-wrap">
                 <input id="explain-toggle" type="checkbox" checked />
                 <span>Explain</span>
               </label>
-              <label class="inline-label" title="Max Hail Mary retries">
-                Cap:
+              <label class="inline-label">
+                Retries
                 <select id="hail-mary-cap" class="select-input small">
                   <option value="3">3</option>
                   <option value="5" selected>5</option>
@@ -265,40 +262,39 @@
             </div>
           </div>
 
+          <!-- Editor & Actions -->
           <div class="editor-grid">
             <div class="editor-pane">
               <div class="pane-title">
                 <span id="editor-filename" class="mono-pill">main.c</span>
-                <span id="editor-status" class="muted">Ready · Smart Paste active</span>
+                <span id="editor-status" class="muted">Ready</span>
               </div>
-              <textarea id="code-editor" spellcheck="false" placeholder="// Write or paste full program here..."></textarea>
+              <textarea id="code-editor" spellcheck="false" placeholder="// Write or paste code..."></textarea>
             </div>
 
             <div class="side-io">
               <div class="pane-title">
-                <span>Program Input (stdin)</span>
-                <span class="muted">Optional</span>
+                <span>Input (stdin)</span>
               </div>
-              <textarea id="stdin-input" rows="4" spellcheck="false" placeholder="e.g. 5 10&#10;Used when running locally"></textarea>
+              <textarea id="stdin-input" rows="4" spellcheck="false" placeholder="Optional stdin..."></textarea>
 
               <div class="exec-control-group">
-                <button id="run-btn" class="btn exec-primary" type="button">▶ Run C Code</button>
+                <button id="run-btn" class="btn exec-primary" type="button">▶ Run C</button>
                 <div id="moodle-action-buttons" class="moodle-action-buttons hidden">
-                  <button id="moodle-save-action-btn" class="btn ghost small" type="button">💾 Save VPL</button>
+                  <button id="moodle-save-action-btn" class="btn ghost small" type="button">Save VPL</button>
                   <button id="moodle-run-btn" class="btn secondary small" type="button">▶ Run VPL</button>
-                  <button id="moodle-eval-btn" class="btn exec-primary full" type="button">✅ Evaluate in Moodle (Get Points)</button>
+                  <button id="moodle-eval-btn" class="btn exec-primary full" type="button">✓ Evaluate in Moodle</button>
                 </div>
               </div>
 
               <div class="ai-control-group">
                 <div class="pane-title">
-                  <span>✨ Gemini AI Solver</span>
-                  <span id="ai-target-badge" class="muted">Output: Tab</span>
+                  <span>Gemini AI</span>
                 </div>
-                <input id="gemini-instruction" type="text" placeholder="Optional hint (e.g. use pointers, edge cases)" />
-                <button id="gemini-fix-btn" class="btn ai-primary" type="button">✨ Ask Gemini (Code / Fix)</button>
+                <input id="gemini-instruction" type="text" placeholder="Optional instruction..." />
+                <button id="gemini-fix-btn" class="btn ai-primary" type="button">✨ Ask Gemini</button>
                 <div class="hail-row">
-                  <button id="hail-mary-btn" class="btn hail-mary" type="button">🚀 Hail Mary (VPL Test Loop)</button>
+                  <button id="hail-mary-btn" class="btn hail-mary" type="button">⚡ Hail Mary</button>
                   <button id="stop-hail-btn" class="btn danger hidden" type="button">Stop</button>
                 </div>
               </div>
@@ -308,16 +304,15 @@
           <!-- Results Card -->
           <div class="results-card">
             <div class="tabs compact results-tabs-bar">
-              <button class="tab active" data-out-tab="console" type="button">Console &amp; Test Diffs</button>
+              <button class="tab active" data-out-tab="console" type="button">Console</button>
               <button class="tab" data-out-tab="hail" type="button">Hail / Max Mary <span id="hail-count-badge" class="badge hidden">0</span></button>
-              <button class="tab" data-out-tab="gemini" type="button">Gemini Code</button>
-              <button class="tab" data-out-tab="raw" type="button">Raw Log <span id="raw-ready-dot" class="badge hidden">●</span></button>
-              <button id="toggle-verbose-btn" class="btn verbose-toggle-btn tab-verbose-btn" type="button" title="Toggle inline raw Moodle server HTTP &amp; WebSocket response">🔍 Raw Log ▾</button>
+              <button class="tab" data-out-tab="gemini" type="button">Gemini</button>
+              <button class="tab tab-raw-right" data-out-tab="raw" type="button">Raw Log <span id="raw-ready-dot" class="badge dot hidden">●</span></button>
             </div>
 
             <div id="out-console" class="out-panel">
               <div class="console-header-row">
-                <div id="console-meta" class="console-meta muted">Run or Evaluate code to inspect compiler output, points, and test diffs.</div>
+                <div id="console-meta" class="console-meta muted">Run or evaluate to see output and test diffs.</div>
                 <span id="console-score-pill" class="pill hidden">0 / 10</span>
               </div>
               <div id="console-score-bar-wrap" class="score-meter hidden">
@@ -325,22 +320,19 @@
               </div>
               <div id="console-diffs" class="test-diff-grid hidden"></div>
               <pre id="console-output" class="console-pre"></pre>
-              <div id="verbose-wrap" class="verbose-wrap hidden">
-                <pre id="console-raw" class="console-pre verbose-pre">No raw Moodle server response captured yet. Run, Save, or Evaluate on Moodle VPL to inspect it here.</pre>
-              </div>
             </div>
 
             <div id="out-hail" class="out-panel hidden">
               <div id="hail-progress-wrap" class="score-meter hidden">
                 <div id="hail-progress-bar" class="score-meter-fill accent" style="width: 0%"></div>
               </div>
-              <div id="hail-log" class="hail-log muted">Click "Hail Mary" to test boilerplate on Moodle VPL first, extract failing test cases, and iterate with Gemini until 10/10.</div>
+              <div id="hail-log" class="hail-log muted">Run Hail Mary to auto-test and fix with Gemini.</div>
             </div>
 
             <div id="out-gemini" class="out-panel hidden">
               <div class="gemini-out-actions">
                 <button id="apply-gemini-btn" class="btn primary small" type="button" disabled>Apply to Editor</button>
-                <button id="copy-gemini-btn" class="btn ghost small" type="button" disabled>Copy Code</button>
+                <button id="copy-gemini-btn" class="btn ghost small" type="button" disabled>Copy</button>
                 <span id="gemini-meta" class="muted"></span>
               </div>
               <div id="gemini-explanation" class="explanation-box hidden"></div>
@@ -349,10 +341,9 @@
 
             <div id="out-raw" class="out-panel hidden">
               <div class="gemini-out-actions">
-                <button id="copy-raw-btn" class="btn ghost small" type="button" disabled>Copy Raw Log</button>
-                <span id="raw-meta" class="muted">Raw Moodle HTTP &amp; WebSocket server response</span>
+                <button id="copy-raw-btn" class="btn ghost small" type="button" disabled>Copy</button>
               </div>
-              <pre id="console-raw-tab" class="console-pre verbose-pre">No raw Moodle server response captured yet. Run, Save, or Evaluate on Moodle VPL to inspect it here.</pre>
+              <pre id="console-raw-tab" class="console-pre verbose-pre">No server response captured yet.</pre>
             </div>
           </div>
         </main>

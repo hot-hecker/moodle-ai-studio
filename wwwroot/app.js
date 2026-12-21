@@ -222,7 +222,7 @@ function updateEditorLanguageUi() {
   el("editor-filename").textContent = getCurrentFileName();
   const labels = { c: "C", python: "Python", cpp: "C++", java: "Java" };
   const langName = labels[lang] || "Code";
-  el("run-btn").textContent = `▶ Run ${langName} Code`;
+  el("run-btn").textContent = `▶ Run ${langName}`;
   el("run-btn").classList.toggle("hidden", isMoodle);
   el("moodle-action-buttons").classList.toggle("hidden", !isMoodle);
 }
@@ -511,21 +511,8 @@ function init() {
   el("run-btn").addEventListener("click", handleRunClick);
   el("moodle-save-action-btn").addEventListener("click", handleSaveVpl);
   el("moodle-run-btn").addEventListener("click", () => handleMoodleAction("vpl", el("moodle-run-btn"), "▶ Run VPL"));
-  el("moodle-eval-btn").addEventListener("click", () => handleMoodleAction("vpl-evaluate", el("moodle-eval-btn"), "✅ Evaluate in Moodle (Get Points)"));
+  el("moodle-eval-btn").addEventListener("click", () => handleMoodleAction("vpl-evaluate", el("moodle-eval-btn"), "✓ Evaluate in Moodle"));
 
-  el("toggle-verbose-btn").addEventListener("click", () => {
-    const wrap = el("verbose-wrap");
-    const isHidden = wrap.classList.toggle("hidden");
-    el("toggle-verbose-btn").classList.toggle("active-verbose", !isHidden);
-    el("toggle-verbose-btn").textContent = isHidden
-      ? "🔍 Raw Log ▾"
-      : "🔍 Hide Raw Log ▴";
-    if (!isHidden) {
-      el("console-raw")?.classList.remove("hidden");
-      switchOutputTab("console");
-      wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  });
   el("copy-raw-btn")?.addEventListener("click", () => {
     copyText(el("console-raw-tab")?.textContent || "", el("copy-raw-btn"));
   });
@@ -599,16 +586,18 @@ function init() {
 }
 
 async function checkHealth() {
+  const pill = el("runner-health-pill");
+  if (!pill) return;
   try {
-    const res = await fetch("/api/health").then((r) => r.json());
-    const pill = el("runner-health-pill");
-    const tools = res.localTools || {};
-    const installed = Object.entries(tools).filter(([, v]) => !!v).map(([, v]) => v);
-    pill.textContent = installed.length > 0
-      ? `Runner: Local (${installed.join(", ")}) + Cloud`
-      : "Runner: Cloud (C / Py / C++ / Java)";
+    await fetch("/api/health").then((r) => {
+      if (!r.ok) throw new Error("offline");
+      return r.json();
+    });
+    pill.classList.add("hidden");
   } catch {
-    el("runner-health-pill").textContent = "Runner offline";
+    pill.textContent = "Offline";
+    pill.classList.remove("hidden");
+    pill.classList.add("fail");
   }
 }
 
@@ -850,13 +839,11 @@ function updateTickedCountUi(autoSwitchScope = false) {
 
   const pill = el("ticked-count-pill");
   if (pill) {
-    pill.textContent = count > 0
-      ? `${count} ticked — ready to run Max Mary or export`
-      : "0 ticked — tick units/programs on the left or run Overkill";
+    pill.textContent = `${count} selected`;
   }
 
   const opt = el("max-mary-ticked-opt");
-  if (opt) opt.textContent = `Ticked Units / Programs (${count})`;
+  if (opt) opt.textContent = `Selected (${count})`;
 
   const scopeSel = el("max-mary-scope");
   if (autoSwitchScope && scopeSel) {
@@ -871,8 +858,8 @@ function updateTickedCountUi(autoSwitchScope = false) {
 
   if (!state.hailRunning && el("max-mary-btn")) {
     el("max-mary-btn").textContent = count > 0 && scopeSel?.value === "ticked"
-      ? `▶ Start Max Mary (${count})`
-      : "▶ Start Max Mary";
+      ? `▶ Start (${count})`
+      : "▶ Start";
   }
 }
 
@@ -1017,9 +1004,7 @@ function selectTask(task, fetchDetails = true) {
   el("console-score-bar-wrap").classList.add("hidden");
   el("console-diffs").classList.add("hidden");
   el("console-diffs").innerHTML = "";
-  el("verbose-wrap").classList.add("hidden");
-  el("toggle-verbose-btn").classList.remove("active-verbose");
-  el("toggle-verbose-btn").textContent = "🔍 Raw Log ▾";
+  setConsoleRawLog("");
 
   const isQuiz = task.modType === "quiz";
   el("prob-group").textContent = isQuiz ? "QUIZ" : (task.taskGroup || "PROGRAM");
@@ -1060,7 +1045,7 @@ function selectTask(task, fetchDetails = true) {
   el("code-editor").value = savedDraft !== undefined
     ? savedDraft
     : (STARTER_TEMPLATES[inferredLang] || STARTER_TEMPLATES.c);
-  el("editor-status").textContent = savedDraft ? "Restored local draft" : "Boilerplate ready · Ctrl+V replaces";
+  el("editor-status").textContent = savedDraft ? "Draft restored" : "Ready";
   renderTaskTree();
 
   if (fetchDetails && task.cmid && state.sessionId && state.sessionId !== "sample-preview") {
@@ -1247,7 +1232,6 @@ async function handleRunClick() {
   el("console-score-pill").classList.add("hidden");
   el("console-score-bar-wrap").classList.add("hidden");
   el("console-diffs").classList.add("hidden");
-  el("verbose-wrap").classList.add("hidden");
   el("console-output").textContent = "";
 
   try {
@@ -1278,7 +1262,6 @@ async function handleMoodleAction(vplMode, btn, idleLabel) {
   el("console-score-pill").classList.add("hidden");
   el("console-score-bar-wrap").classList.add("hidden");
   el("console-diffs").classList.add("hidden");
-  el("verbose-wrap").classList.add("hidden");
   el("console-output").textContent = "";
 
   try {
@@ -1406,25 +1389,12 @@ function renderConsoleResult(res) {
 }
 
 function setConsoleRawLog(rawText) {
-  const verboseWrap = el("verbose-wrap");
-  const verboseBtn = el("toggle-verbose-btn");
-  const rawPre = el("console-raw");
   const rawTabPre = el("console-raw-tab");
   const rawDot = el("raw-ready-dot");
   const copyRawBtn = el("copy-raw-btn");
-  const emptyMsg = "No raw Moodle server response captured yet. Run, Save, or Evaluate on Moodle VPL to inspect it here.";
-  if (rawPre) {
-    rawPre.classList.remove("hidden");
-    rawPre.textContent = rawText || emptyMsg;
-  }
-  if (rawTabPre) rawTabPre.textContent = rawText || emptyMsg;
+  if (rawTabPre) rawTabPre.textContent = rawText || "No server response captured yet.";
   if (rawDot) rawDot.classList.toggle("hidden", !rawText);
   if (copyRawBtn) copyRawBtn.disabled = !rawText;
-  if (verboseBtn) {
-    verboseBtn.classList.remove("hidden", "active-verbose");
-    verboseBtn.textContent = rawText ? "🔍 Raw Log (Ready) ▾" : "🔍 Raw Log ▾";
-  }
-  if (verboseWrap) verboseWrap.classList.add("hidden");
 }
 
 function syncAiTargetBadge() {
