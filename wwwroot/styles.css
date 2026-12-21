@@ -1035,17 +1035,38 @@ input:focus, textarea:focus, select:focus {
   font-size: 9px;
 }
 
-/* Mobile Layout */
+/* Mobile Layout & Enhanced Palette */
 @media (max-width: 900px) {
+  :root {
+    --bg: #080c14;
+    --surface: #121a2b;
+    --surface-2: #1a243a;
+    --border: rgba(148, 163, 184, 0.18);
+    --border-strong: rgba(148, 163, 184, 0.34);
+    --text: #f8fafc;
+    --text-soft: #dce5f2;
+    --muted: #a3b3ca;
+  }
+
+  * { -webkit-tap-highlight-color: rgba(99, 102, 241, 0.2); }
+
   .mobile-only { display: inline-flex !important; }
   .hide-sm { display: none !important; }
 
   .workspace { height: auto; min-height: 100dvh; }
 
-  .topbar { position: sticky; top: 0; padding: 8px 10px; gap: 8px; }
-  .topbar-left, .topbar-right { width: 100%; gap: 6px; }
+  .topbar {
+    position: sticky;
+    top: 0;
+    padding: calc(9px + env(safe-area-inset-top)) 12px 9px;
+    gap: 8px;
+    background: rgba(18, 26, 43, 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .topbar-left, .topbar-right { width: 100%; gap: 7px; }
   .course-select { flex: 1; max-width: none; min-width: 110px; }
-  .api-key-vault-bar { flex: 1; min-width: 140px; }
+  .api-key-vault-bar { flex: 1; min-width: 145px; }
   .key-select { flex: 1; max-width: none; min-width: 0; }
 
   .main-grid { display: block; }
@@ -1054,10 +1075,13 @@ input:focus, textarea:focus, select:focus {
     position: fixed;
     top: 0; left: 0; bottom: 0;
     width: min(86vw, 330px);
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
     z-index: 60;
+    background: #101726;
     transform: translateX(-105%);
-    transition: transform 0.22s ease;
-    box-shadow: 16px 0 40px rgba(0, 0, 0, 0.65);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: 18px 0 48px rgba(0, 0, 0, 0.7);
   }
   .sidebar.mobile-open { transform: translateX(0); }
 
@@ -1065,20 +1089,72 @@ input:focus, textarea:focus, select:focus {
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(2, 6, 23, 0.72);
-    backdrop-filter: blur(2px);
+    background: rgba(2, 6, 23, 0.76);
+    backdrop-filter: blur(3px);
     z-index: 50;
   }
 
-  .studio { padding: 12px 10px 32px; overflow: visible; }
-  .editor-grid { grid-template-columns: 1fr; }
+  .studio {
+    padding: 12px 12px calc(36px + env(safe-area-inset-bottom));
+    gap: 12px;
+    overflow: visible;
+  }
+
+  .problem-card,
+  .editor-pane,
+  .side-io,
+  .quiz-q-card,
+  .quiz-toolbar {
+    border-radius: 14px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  }
+
+  .problem-desc {
+    font-size: 14px;
+    line-height: 1.65;
+    max-height: 280px;
+  }
+
+  .editor-grid { grid-template-columns: 1fr; gap: 12px; }
   #code-editor { min-height: 240px; font-size: 13.5px; }
 
-  .btn { min-height: 38px; }
-  .btn.tiny { min-height: 30px; }
-  .problem-links .btn { min-height: 34px; padding: 5px 10px; }
+  /* Single-row swipeable tabs on mobile */
+  .tabs.compact.results-tabs-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 7px 10px;
+  }
+  .tabs.compact.results-tabs-bar::-webkit-scrollbar { display: none; }
+  .tab-raw-right { margin-left: 0; }
 
-  .max-mary-drawer { padding: 10px; }
+  .filter-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .filter-chips::-webkit-scrollbar { display: none; }
+  .chip { flex-shrink: 0; padding: 6px 12px; font-size: 12px; }
+
+  .btn { min-height: 42px; }
+  .btn.small { min-height: 36px; }
+  .btn.tiny { min-height: 32px; }
+  .problem-links { width: 100%; }
+  .problem-links .btn { flex: 1 1 auto; min-height: 36px; padding: 6px 10px; }
+
+  .max-mary-drawer { padding: 10px 12px; }
   .max-mary-drawer-controls { width: 100%; }
   .max-mary-drawer-controls .select-input { flex: 1; }
+}
+
+@media (max-width: 520px) {
+  .auth-screen { padding: 16px; }
+  .auth-card { padding: 22px 18px; border-radius: 14px; }
+  input, textarea, select { font-size: 16px; }
+  .select-input { font-size: 13.5px; }
+  .model-select { flex: 1; max-width: none; }
+  .problem-header h2 { font-size: 16.5px; }
 }
