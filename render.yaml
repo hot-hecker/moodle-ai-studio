@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: moodle-ai-studio
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
