@@ -1,27 +1,28 @@
 :root {
-  --bg: #0a0e17;
-  --surface: #111726;
-  --surface-2: #172033;
-  --surface-3: #1e2942;
-  --panel: #111726;
+  --bg: #090c12;
+  --surface: #0f141f;
+  --surface-2: #161d2c;
+  --surface-3: #1e273a;
+  --panel: #0f141f;
   --border: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.28);
+  --border-strong: rgba(148, 163, 184, 0.26);
   --text: #f1f5f9;
   --text-soft: #cbd5e1;
-  --muted: #94a3b8;
-  --primary: #4f46e5;
-  --primary-hover: #6366f1;
-  --primary-soft: rgba(79, 70, 229, 0.16);
-  --info: #38bdf8;
-  --info-soft: rgba(56, 189, 248, 0.14);
+  --muted: #8f9eb5;
+  --primary: #5b5ef4;
+  --primary-hover: #6f72f8;
+  --primary-soft: rgba(99, 102, 241, 0.14);
+  --primary-border: rgba(129, 140, 248, 0.38);
+  --info: #818cf8;
+  --info-soft: rgba(99, 102, 241, 0.14);
   --success: #10b981;
-  --success-soft: rgba(16, 185, 129, 0.15);
+  --success-soft: rgba(16, 185, 129, 0.14);
   --warn: #f59e0b;
-  --warn-soft: rgba(245, 158, 11, 0.15);
+  --warn-soft: rgba(245, 158, 11, 0.14);
   --danger: #ef4444;
-  --danger-soft: rgba(239, 68, 68, 0.15);
-  --quiz: #8b5cf6;
-  --quiz-soft: rgba(139, 92, 246, 0.16);
+  --danger-soft: rgba(239, 68, 68, 0.14);
+  --quiz: #818cf8;
+  --quiz-soft: rgba(99, 102, 241, 0.16);
   --mono: "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
   --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
@@ -58,8 +59,8 @@ html, body {
   place-items: center;
   padding: 20px;
   background:
-    radial-gradient(600px circle at 85% 15%, rgba(79, 70, 229, 0.14), transparent 55%),
-    radial-gradient(500px circle at 15% 85%, rgba(16, 185, 129, 0.08), transparent 55%),
+    radial-gradient(640px circle at 80% 10%, rgba(99, 102, 241, 0.15), transparent 55%),
+    radial-gradient(520px circle at 20% 90%, rgba(79, 70, 229, 0.09), transparent 55%),
     var(--bg);
 }
 
@@ -392,46 +393,77 @@ input:focus, textarea:focus, select:focus {
 .btn.small { padding: 6px 12px; font-size: 12.5px; }
 .btn.tiny { padding: 4px 9px; font-size: 11.5px; border-radius: 7px; }
 
-.btn.primary { background: var(--primary); }
+.btn.primary {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 10px rgba(91, 94, 244, 0.24);
+}
 .btn.primary:hover:not(:disabled) { background: var(--primary-hover); filter: none; }
-.btn.secondary { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
+.btn.secondary {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.btn.secondary:hover:not(:disabled) { background: var(--surface-3); filter: none; }
 .btn.accent { background: var(--primary); }
-.btn.danger { background: var(--danger); }
+.btn.danger {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.42);
+  color: #fca5a5;
+}
+.btn.danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.26); color: #fecaca; filter: none; }
 .btn.ghost { background: transparent; border-color: var(--border); color: var(--text-soft); }
-.btn.ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); border-color: var(--border-strong); color: var(--text); filter: none; }
+.btn.ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.045); border-color: var(--border-strong); color: var(--text); filter: none; }
 .btn.icon-btn { padding: 7px 10px; background: var(--surface-2); border-color: var(--border); color: var(--text-soft); }
 
+/* Unified pro-IDE primary action: crisp off-white for Run / Evaluate */
 .btn.exec-primary {
-  background: #059669;
-  color: #fff;
-  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.22);
+  background: #f1f5f9;
+  color: #090c12;
+  border-color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 2px 12px rgba(241, 245, 249, 0.12);
 }
-.btn.exec-primary:hover:not(:disabled) { background: #10b981; filter: none; }
+.btn.exec-primary:hover:not(:disabled) { background: #ffffff; filter: none; }
 
+/* Unified Indigo AI actions */
 .btn.ai-primary {
-  background: linear-gradient(135deg, #4f46e5, #2563eb);
+  background: var(--primary);
   color: #fff;
-  box-shadow: 0 2px 10px rgba(79, 70, 229, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 12px rgba(91, 94, 244, 0.26);
 }
+.btn.ai-primary:hover:not(:disabled) { background: var(--primary-hover); filter: none; }
 
+/* Cohesive Indigo-glass automation actions (Hail Mary & Max Mary) */
 .btn.hail-mary {
   flex: 1;
-  background: #d97706;
-  color: #fff;
-  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.24);
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: #c7d2fe;
 }
-.btn.hail-mary:hover:not(:disabled) { background: #f59e0b; filter: none; }
+.btn.hail-mary:hover:not(:disabled) {
+  background: rgba(99, 102, 241, 0.24);
+  border-color: rgba(129, 140, 248, 0.6);
+  color: #e0e7ff;
+  filter: none;
+}
 
 .btn.max-mary {
-  background: rgba(245, 158, 11, 0.16);
-  border-color: rgba(245, 158, 11, 0.45);
-  color: #fcd34d;
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: #c7d2fe;
 }
-.btn.max-mary:hover:not(:disabled) { background: rgba(245, 158, 11, 0.25); filter: none; }
+.btn.max-mary:hover:not(:disabled) {
+  background: rgba(99, 102, 241, 0.24);
+  border-color: rgba(129, 140, 248, 0.6);
+  color: #e0e7ff;
+  filter: none;
+}
 .btn.max-mary.active-toggle {
-  background: #d97706;
-  border-color: #fbbf24;
+  background: var(--primary);
+  border-color: #818cf8;
   color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 2px rgba(99, 102, 241, 0.28);
 }
 
 .pill {
@@ -502,8 +534,8 @@ input:focus, textarea:focus, select:focus {
   gap: 8px;
   margin-top: auto;
   padding: 12px;
-  background: rgba(79, 70, 229, 0.08);
-  border: 1px solid rgba(99, 102, 241, 0.26);
+  background: rgba(99, 102, 241, 0.06);
+  border: 1px solid rgba(129, 140, 248, 0.22);
   border-radius: 10px;
 }
 
@@ -649,8 +681,8 @@ input:focus, textarea:focus, select:focus {
   justify-content: space-between;
   gap: 10px;
   padding: 8px 16px;
-  background: rgba(245, 158, 11, 0.08);
-  border-bottom: 1px solid rgba(245, 158, 11, 0.25);
+  background: rgba(99, 102, 241, 0.07);
+  border-bottom: 1px solid rgba(129, 140, 248, 0.22);
   flex-wrap: wrap;
   flex-shrink: 0;
 }
@@ -758,7 +790,7 @@ input:focus, textarea:focus, select:focus {
   height: 15px;
   padding: 0;
   margin: 0;
-  accent-color: #f59e0b;
+  accent-color: var(--primary);
   cursor: pointer;
   flex-shrink: 0;
 }
